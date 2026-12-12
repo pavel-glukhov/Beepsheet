@@ -127,13 +127,13 @@ fun ScannerScreen(
             ) {
                 Text(stringResource(R.string.camera_permission_needed), color = Color.White, textAlign = TextAlign.Center)
                 if (!askedOnce) {
-                    Button(onClick = { launcher.launch(Manifest.permission.CAMERA) }) { Text(stringResource(R.string.grant)) }
+                    Button(onClick = { launcher.launch(Manifest.permission.CAMERA) }) { app.beepsheet.ui.common.FitText(stringResource(R.string.grant)) }
                 } else {
                     Button(onClick = {
                         context.startActivity(
                             Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null))
                         )
-                    }) { Text(stringResource(R.string.open_settings)) }
+                    }) { app.beepsheet.ui.common.FitText(stringResource(R.string.open_settings)) }
                 }
             }
             IconButton(onClick = onClose, modifier = Modifier.safeDrawingPadding().padding(8.dp)) {

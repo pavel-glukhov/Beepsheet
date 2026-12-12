@@ -7,6 +7,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -139,10 +140,14 @@ fun ExportDialog(sheetId: Long, sheetName: String, onDismiss: () -> Unit) {
                     }
                 } else {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        FilledTonalButton(onClick = { share() }, modifier = Modifier.weight(1f).height(44.dp)) {
+                        FilledTonalButton(
+                            onClick = { share() },
+                            modifier = Modifier.weight(1f).height(44.dp),
+                            contentPadding = PaddingValues(horizontal = 12.dp),
+                        ) {
                             Icon(Icons.Filled.Share, null, Modifier.size(18.dp))
                             Spacer(Modifier.width(6.dp))
-                            Text(stringResource(R.string.share), style = MaterialTheme.typography.labelLarge, maxLines = 1)
+                            FitText(stringResource(R.string.share), style = MaterialTheme.typography.labelLarge)
                         }
                         Button(
                             onClick = {
@@ -150,10 +155,11 @@ fun ExportDialog(sheetId: Long, sheetName: String, onDismiss: () -> Unit) {
                                 if (format == ExportFormat.CSV) saveCsv.launch(name) else saveXlsx.launch(name)
                             },
                             modifier = Modifier.weight(1f).height(44.dp),
+                            contentPadding = PaddingValues(horizontal = 12.dp),
                         ) {
                             Icon(Icons.Filled.SaveAlt, null, Modifier.size(18.dp))
                             Spacer(Modifier.width(6.dp))
-                            Text(stringResource(R.string.save_to_file_short), style = MaterialTheme.typography.labelLarge, maxLines = 1)
+                            FitText(stringResource(R.string.save_to_file_short), style = MaterialTheme.typography.labelLarge)
                         }
                     }
                 }
@@ -161,7 +167,7 @@ fun ExportDialog(sheetId: Long, sheetName: String, onDismiss: () -> Unit) {
         },
         confirmButton = {},
         dismissButton = {
-            TextButton(onClick = onDismiss, enabled = !busy) { Text(stringResource(R.string.cancel)) }
+            TextButton(onClick = onDismiss, enabled = !busy) { FitText(stringResource(R.string.cancel)) }
         },
     )
 }

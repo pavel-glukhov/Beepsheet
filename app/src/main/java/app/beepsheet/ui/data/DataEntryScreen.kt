@@ -96,6 +96,7 @@ import app.beepsheet.scan.ScannerScreen
 import app.beepsheet.scan.rememberFeedback
 import app.beepsheet.ui.common.BareTextField
 import app.beepsheet.ui.common.ExportDialog
+import app.beepsheet.ui.common.FitText
 import app.beepsheet.ui.common.RowDivider
 import app.beepsheet.ui.common.SectionCard
 import app.beepsheet.ui.common.UiFormat
@@ -103,7 +104,7 @@ import app.beepsheet.ui.theme.TabularStyle
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-private val NumberColumnWidth = 48.dp
+private val NumberColumnWidth = 56.dp
 private val CellWidth = 136.dp
 private val RowHeight = 36.dp
 private val FormLabelWidth = 112.dp
@@ -198,16 +199,18 @@ fun DataEntryScreen(sheetId: Long, onBack: () -> Unit, onEditStructure: () -> Un
             )
         }
 
-        state.duplicate?.let { d -> DuplicateDialog(d, vm) }
+        state.duplicate?.let { d ->
+            DuplicateDialog(d, vm::duplicateSkip, vm::duplicateAddAnyway, vm::duplicateOpenExisting)
+        }
     }
 
     if (exportOpen) ExportDialog(sheetId, state.sheetName) { exportOpen = false }
 }
 
 @Composable
-private fun DuplicateDialog(d: DuplicatePrompt, vm: DataEntryViewModel) {
+internal fun DuplicateDialog(d: DuplicatePrompt, onSkip: () -> Unit, onAdd: () -> Unit, onOpen: () -> Unit) {
     AlertDialog(
-        onDismissRequest = vm::duplicateSkip,
+        onDismissRequest = onSkip,
         icon = { Icon(Icons.Filled.Fingerprint, null, tint = MaterialTheme.colorScheme.error) },
         title = { Text(stringResource(R.string.dup_title)) },
         text = {
@@ -219,9 +222,9 @@ private fun DuplicateDialog(d: DuplicatePrompt, vm: DataEntryViewModel) {
         },
         confirmButton = {
             Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(onClick = vm::duplicateSkip, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.dup_skip)) }
-                FilledTonalButton(onClick = vm::duplicateAddAnyway, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.dup_add)) }
-                OutlinedButton(onClick = vm::duplicateOpenExisting, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.dup_open)) }
+                Button(onClick = onSkip, modifier = Modifier.fillMaxWidth()) { FitText(stringResource(R.string.dup_skip)) }
+                FilledTonalButton(onClick = onAdd, modifier = Modifier.fillMaxWidth()) { FitText(stringResource(R.string.dup_add)) }
+                OutlinedButton(onClick = onOpen, modifier = Modifier.fillMaxWidth()) { FitText(stringResource(R.string.dup_open)) }
             }
         },
     )
@@ -304,7 +307,7 @@ private fun EntryForm(state: DataUiState, vm: DataEntryViewModel) {
                 ) {
                     Icon(Icons.Filled.QrCodeScanner, null, Modifier.size(20.dp))
                     Spacer(Modifier.width(8.dp))
-                    Text(stringResource(R.string.scan), style = MaterialTheme.typography.labelLarge)
+                    FitText(stringResource(R.string.scan), style = MaterialTheme.typography.labelLarge)
                 }
             }
             Button(
@@ -316,7 +319,7 @@ private fun EntryForm(state: DataUiState, vm: DataEntryViewModel) {
             ) {
                 Icon(Icons.Filled.Check, null, Modifier.size(20.dp))
                 Spacer(Modifier.width(8.dp))
-                Text(stringResource(R.string.save), style = MaterialTheme.typography.labelLarge)
+                FitText(stringResource(R.string.save), style = MaterialTheme.typography.labelLarge)
             }
         }
     }
@@ -350,12 +353,11 @@ private fun FormRow(col: ColumnEntity, state: DataUiState, vm: DataEntryViewMode
             }
             if (col.type == ColumnType.DATETIME_AUTO) {
                 val existing = state.form[col.id]?.toLongOrNull()
-                Text(
+                FitText(
                     existing?.let { UiFormat.dateTimeSeconds(it) } ?: stringResource(R.string.auto_value),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.outline,
                     modifier = Modifier.weight(1f).padding(end = 10.dp),
-                    maxLines = 1,
                 )
                 Icon(Icons.Filled.Schedule, null, Modifier.padding(end = 10.dp).size(18.dp), tint = MaterialTheme.colorScheme.outline)
             } else {
@@ -503,12 +505,9 @@ private fun HeaderCell(title: String, width: Dp, active: Boolean, ascending: Boo
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = if (end) Arrangement.End else Arrangement.Start,
     ) {
-        Text(
+        FitText(
             title,
-            fontWeight = FontWeight.SemiBold,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            style = MaterialTheme.typography.labelMedium,
+            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
             color = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.weight(1f, fill = false),
         )

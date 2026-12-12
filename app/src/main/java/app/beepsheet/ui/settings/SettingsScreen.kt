@@ -33,6 +33,9 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -43,6 +46,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.beepsheet.R
 import app.beepsheet.app
 import app.beepsheet.scan.CodeFormat
+import app.beepsheet.ui.common.AppLanguage
 import app.beepsheet.ui.common.CardRow
 import app.beepsheet.ui.common.RowDivider
 import app.beepsheet.ui.common.SectionCard
@@ -53,6 +57,9 @@ import app.beepsheet.ui.common.SectionTitle
 fun SettingsScreen(onBack: () -> Unit) {
     val settings = LocalContext.current.app.settings
     val s by settings.state.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    val activity = context as? android.app.Activity
+    var language by remember { mutableStateOf(AppLanguage.current(context)) }
 
     Scaffold(
         topBar = {
@@ -68,6 +75,24 @@ fun SettingsScreen(onBack: () -> Unit) {
         Column(
             Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 8.dp),
         ) {
+            SectionTitle(stringResource(R.string.language_section))
+            SectionCard {
+                val options = listOf("" to stringResource(R.string.language_system)) + AppLanguage.options
+                options.forEachIndexed { i, (tag, name) ->
+                    if (i > 0) RowDivider()
+                    CardRow(Modifier.selectable(selected = language == tag, role = Role.RadioButton) {
+                        if (tag != language) {
+                            language = tag
+                            activity?.let { AppLanguage.set(it, tag) }
+                        }
+                    }) {
+                        Text(name, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                        RadioButton(selected = language == tag, onClick = null)
+                    }
+                }
+            }
+
+            Spacer(Modifier.height(18.dp))
             SectionTitle(stringResource(R.string.csv_section))
             SectionCard {
                 listOf(';' to R.string.delim_semicolon, ',' to R.string.delim_comma).forEachIndexed { i, (ch, label) ->
@@ -118,7 +143,7 @@ fun SettingsScreen(onBack: () -> Unit) {
                                             it.copy(disabledFormats = if (enabled) it.disabledFormats + f.name else it.disabledFormats - f.name)
                                         }
                                     },
-                                    label = { Text(f.label, style = MaterialTheme.typography.labelMedium) },
+                                    label = { app.beepsheet.ui.common.FitText(f.label, style = MaterialTheme.typography.labelMedium) },
                                     leadingIcon = if (enabled) { { Icon(Icons.Filled.Check, null, Modifier.size(FilterChipDefaults.IconSize)) } } else null,
                                 )
                             }

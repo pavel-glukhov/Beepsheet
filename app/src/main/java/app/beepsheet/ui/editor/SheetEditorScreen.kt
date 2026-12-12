@@ -18,6 +18,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.ui.graphics.vector.ImageVector
 import app.beepsheet.ui.common.CompactField
+import app.beepsheet.ui.common.FitText
 import app.beepsheet.ui.common.SectionTitle
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -129,7 +130,7 @@ fun SheetEditorScreen(sheetId: Long?, copyFrom: Long?, onBack: () -> Unit, onSav
                     ) {
                         Icon(Icons.Filled.Check, null, Modifier.size(18.dp))
                         Spacer(Modifier.size(6.dp))
-                        Text(stringResource(R.string.save), style = MaterialTheme.typography.labelLarge)
+                        FitText(stringResource(R.string.save), style = MaterialTheme.typography.labelLarge)
                     }
                 },
             )
@@ -174,7 +175,7 @@ fun SheetEditorScreen(sheetId: Long?, copyFrom: Long?, onBack: () -> Unit, onSav
             ) {
                 Icon(Icons.Filled.Add, null, Modifier.size(18.dp))
                 Spacer(Modifier.size(8.dp))
-                Text(stringResource(R.string.add_column), style = MaterialTheme.typography.labelLarge)
+                FitText(stringResource(R.string.add_column), style = MaterialTheme.typography.labelLarge)
             }
             Spacer(Modifier.height(32.dp))
         }
@@ -187,10 +188,10 @@ fun SheetEditorScreen(sheetId: Long?, copyFrom: Long?, onBack: () -> Unit, onSav
             text = { Text(stringResource(R.string.delete_column_text, col.name)) },
             confirmButton = {
                 TextButton(onClick = { vm.removeColumn(col.key); confirmDelete = null }) {
-                    Text(stringResource(R.string.delete), color = MaterialTheme.colorScheme.error)
+                    FitText(stringResource(R.string.delete), color = MaterialTheme.colorScheme.error)
                 }
             },
-            dismissButton = { TextButton(onClick = { confirmDelete = null }) { Text(stringResource(R.string.cancel)) } },
+            dismissButton = { TextButton(onClick = { confirmDelete = null }) { FitText(stringResource(R.string.cancel)) } },
         )
     }
 }
@@ -332,7 +333,7 @@ private fun FlagChip(text: String, icon: ImageVector, selected: Boolean, enabled
         Row(Modifier.padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(if (selected) Icons.Filled.Check else icon, null, tint = content, modifier = Modifier.size(16.dp))
             Spacer(Modifier.width(4.dp))
-            Text(text, style = MaterialTheme.typography.labelMedium, color = content)
+            FitText(text, style = MaterialTheme.typography.labelMedium, color = content)
         }
     }
 }
@@ -350,7 +351,7 @@ private fun TypeSelector(type: ColumnType, onSelect: (ColumnType) -> Unit) {
             Row(Modifier.padding(start = 8.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 Icon(typeIcon(type), null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSecondaryContainer)
                 Spacer(Modifier.width(4.dp))
-                Text(typeLabel(type), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSecondaryContainer)
+                FitText(typeLabel(type), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSecondaryContainer)
                 Icon(Icons.Filled.ArrowDropDown, stringResource(R.string.column_type), Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSecondaryContainer)
             }
         }

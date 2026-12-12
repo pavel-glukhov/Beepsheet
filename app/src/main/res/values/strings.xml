@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Beepsheet</string>
+    <string name="app_name" translatable="false">Beepsheet</string>
 
     <string name="sheets_title">Sheets</string>
     <string name="sheets_empty">No sheets yet.\nTap + to create one.</string>
@@ -102,4 +102,6 @@
         <item quantity="other">%d columns</item>
     </plurals>
     <string name="save_to_file_short">To file</string>
+    <string name="language_section">Language</string>
+    <string name="language_system">System default</string>
 </resources>

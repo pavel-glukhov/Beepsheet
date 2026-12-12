@@ -60,6 +60,7 @@ import app.beepsheet.R
 import app.beepsheet.app
 import app.beepsheet.data.SheetSummary
 import app.beepsheet.ui.common.ExportDialog
+import app.beepsheet.ui.common.FitText
 import app.beepsheet.ui.common.IconBadge
 import app.beepsheet.ui.common.UiFormat
 import kotlinx.coroutines.launch
@@ -135,9 +136,9 @@ fun SheetListScreen(
                 TextButton(onClick = {
                     scope.launch { repo.deleteSheet(sheet.id) }
                     toDelete = null
-                }) { Text(stringResource(R.string.delete), color = MaterialTheme.colorScheme.error) }
+                }) { FitText(stringResource(R.string.delete), color = MaterialTheme.colorScheme.error) }
             },
-            dismissButton = { TextButton(onClick = { toDelete = null }) { Text(stringResource(R.string.cancel)) } },
+            dismissButton = { TextButton(onClick = { toDelete = null }) { FitText(stringResource(R.string.cancel)) } },
         )
     }
     toExport?.let { sheet -> ExportDialog(sheet.id, sheet.name) { toExport = null } }
@@ -158,7 +159,7 @@ private fun EmptyState(modifier: Modifier, onCreate: () -> Unit) {
         TextButton(onClick = onCreate) {
             Icon(Icons.Filled.Add, null, Modifier.size(18.dp))
             Spacer(Modifier.width(6.dp))
-            Text(stringResource(R.string.action_create))
+            FitText(stringResource(R.string.action_create))
         }
     }
 }

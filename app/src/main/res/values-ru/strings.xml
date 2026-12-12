@@ -1,6 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Beepsheet</string>
 
     <string name="sheets_title">Листы</string>
     <string name="sheets_empty">Листов пока нет.\nНажмите +, чтобы создать.</string>
@@ -106,4 +105,6 @@
         <item quantity="other">%d колонки</item>
     </plurals>
     <string name="save_to_file_short">В файл</string>
+    <string name="language_section">Язык</string>
+    <string name="language_system">Как в системе</string>
 </resources>
