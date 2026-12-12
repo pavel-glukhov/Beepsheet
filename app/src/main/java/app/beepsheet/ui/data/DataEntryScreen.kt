@@ -1,0 +1,524 @@
+package app.beepsheet.ui.data
+
+import android.widget.Toast
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.ArrowDownward
+import androidx.compose.material.icons.filled.ArrowUpward
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.FileUpload
+import androidx.compose.material.icons.filled.Fingerprint
+import androidx.compose.material.icons.filled.QrCodeScanner
+import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material.icons.outlined.TableRows
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.VerticalDivider
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import app.beepsheet.R
+import app.beepsheet.app
+import app.beepsheet.data.ColumnEntity
+import app.beepsheet.data.ColumnType
+import app.beepsheet.scan.CodeFormat
+import app.beepsheet.scan.ScannerScreen
+import app.beepsheet.scan.rememberFeedback
+import app.beepsheet.ui.common.BareTextField
+import app.beepsheet.ui.common.ExportDialog
+import app.beepsheet.ui.common.RowDivider
+import app.beepsheet.ui.common.SectionCard
+import app.beepsheet.ui.common.UiFormat
+import app.beepsheet.ui.theme.TabularStyle
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+
+private val NumberColumnWidth = 48.dp
+private val CellWidth = 136.dp
+private val RowHeight = 36.dp
+private val FormLabelWidth = 112.dp
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun DataEntryScreen(sheetId: Long, onBack: () -> Unit, onEditStructure: () -> Unit) {
+    val context = LocalContext.current
+    val app = context.app
+    val vm: DataEntryViewModel = viewModel(key = "data-$sheetId") { DataEntryViewModel(app.repository, sheetId) }
+    val state by vm.state.collectAsStateWithLifecycle()
+    val settings by app.settings.state.collectAsStateWithLifecycle()
+    val feedback = rememberFeedback()
+    val snackbar = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
+    var exportOpen by remember { mutableStateOf(false) }
+    val currentSettings by rememberUpdatedState(settings)
+
+    LaunchedEffect(vm) {
+        vm.events.collect { e ->
+            val s = currentSettings
+            when (e) {
+                DataEvent.ScanAccepted -> feedback.success(s.sound, s.vibration)
+                DataEvent.Alert -> feedback.error(s.sound, s.vibration)
+                DataEvent.RowSaved -> Unit
+                is DataEvent.Message -> Toast.makeText(context, e.text, Toast.LENGTH_SHORT).show()
+                is DataEvent.RowDeleted -> scope.launch {
+                    snackbar.currentSnackbarData?.dismiss()
+                    // Undo is offered for 5 seconds.
+                    val timer = launch { delay(5000); snackbar.currentSnackbarData?.dismiss() }
+                    val result = snackbar.showSnackbar(
+                        message = context.getString(R.string.row_deleted, e.number),
+                        actionLabel = context.getString(R.string.undo),
+                        duration = SnackbarDuration.Indefinite,
+                    )
+                    timer.cancel()
+                    if (result == SnackbarResult.ActionPerformed) vm.undoDelete(e.row)
+                }
+            }
+        }
+    }
+
+    Box(Modifier.fillMaxSize()) {
+        Scaffold(
+            containerColor = MaterialTheme.colorScheme.surface,
+            topBar = {
+                TopAppBar(
+                    title = {
+                        Column {
+                            Text(state.sheetName, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(
+                                pluralStringResource(R.plurals.rows_count, state.totalRows, state.totalRows),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    },
+                    navigationIcon = {
+                        IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.back)) }
+                    },
+                    actions = {
+                        IconButton(onClick = onEditStructure) {
+                            Icon(Icons.Filled.Edit, stringResource(R.string.action_edit_structure), Modifier.size(20.dp))
+                        }
+                        IconButton(onClick = { exportOpen = true }) {
+                            Icon(Icons.Filled.FileUpload, stringResource(R.string.action_export), Modifier.size(22.dp))
+                        }
+                    },
+                    colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface),
+                )
+            },
+            snackbarHost = { SnackbarHost(snackbar) },
+        ) { padding ->
+            if (state.loading) return@Scaffold
+            SplitLayout(
+                modifier = Modifier.fillMaxSize().padding(padding).imePadding(),
+                top = { EntryForm(state, vm) },
+                bottom = { RowsTable(state, vm) },
+            )
+        }
+
+        if (state.scannerOpen) {
+            val col = state.columns.firstOrNull { it.id == state.scanQueue.first() }
+            ScannerScreen(
+                prompt = col?.name.orEmpty(),
+                step = (state.scanTotal - state.scanQueue.size + 1).coerceAtLeast(1),
+                total = state.scanTotal,
+                formats = CodeFormat.enabled(settings.disabledFormats),
+                paused = state.duplicate != null,
+                onDetected = vm::onScanned,
+                onClose = vm::closeScanner,
+            )
+        }
+
+        state.duplicate?.let { d -> DuplicateDialog(d, vm) }
+    }
+
+    if (exportOpen) ExportDialog(sheetId, state.sheetName) { exportOpen = false }
+}
+
+@Composable
+private fun DuplicateDialog(d: DuplicatePrompt, vm: DataEntryViewModel) {
+    AlertDialog(
+        onDismissRequest = vm::duplicateSkip,
+        icon = { Icon(Icons.Filled.Fingerprint, null, tint = MaterialTheme.colorScheme.error) },
+        title = { Text(stringResource(R.string.dup_title)) },
+        text = {
+            Text(
+                stringResource(R.string.dup_text, d.value, d.columnName, d.existingNumber),
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        },
+        confirmButton = {
+            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(onClick = vm::duplicateSkip, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.dup_skip)) }
+                FilledTonalButton(onClick = vm::duplicateAddAnyway, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.dup_add)) }
+                OutlinedButton(onClick = vm::duplicateOpenExisting, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.dup_open)) }
+            }
+        },
+    )
+}
+
+/** Form on top, table below, with a draggable divider between them. */
+@Composable
+private fun SplitLayout(modifier: Modifier, top: @Composable () -> Unit, bottom: @Composable () -> Unit) {
+    // The form takes the height it needs, up to [fraction] of the screen; dragging the handle changes the limit.
+    var fraction by rememberSaveable { mutableFloatStateOf(0.6f) }
+    BoxWithConstraints(modifier) {
+        val totalPx = with(LocalDensity.current) { maxHeight.toPx() }
+        val maxTop = maxHeight * fraction
+        Column(Modifier.fillMaxSize()) {
+            Box(Modifier.fillMaxWidth().heightIn(max = maxTop)) { top() }
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .height(18.dp)
+                    .pointerInput(totalPx) {
+                        detectVerticalDragGestures { change, dy ->
+                            change.consume()
+                            if (totalPx > 0) fraction = (fraction + dy / totalPx).coerceIn(0.15f, 0.85f)
+                        }
+                    },
+                contentAlignment = Alignment.Center,
+            ) {
+                Box(
+                    Modifier
+                        .size(width = 36.dp, height = 4.dp)
+                        .background(MaterialTheme.colorScheme.outline.copy(alpha = 0.5f), RoundedCornerShape(2.dp))
+                )
+            }
+            Box(Modifier.fillMaxWidth().weight(1f)) { bottom() }
+        }
+    }
+}
+
+@Composable
+private fun EntryForm(state: DataUiState, vm: DataEntryViewModel) {
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 12.dp, vertical = 4.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        state.editingNumber?.let { n ->
+            Surface(color = MaterialTheme.colorScheme.tertiaryContainer, shape = MaterialTheme.shapes.medium) {
+                Row(Modifier.fillMaxWidth().padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Filled.Edit, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onTertiaryContainer)
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        stringResource(R.string.editing_row, n),
+                        Modifier.weight(1f),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onTertiaryContainer,
+                    )
+                    IconButton(onClick = vm::cancelEdit) {
+                        Icon(Icons.Filled.Close, stringResource(R.string.cancel), Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onTertiaryContainer)
+                    }
+                }
+            }
+        }
+        SectionCard {
+            state.columns.forEachIndexed { i, col ->
+                if (i > 0) RowDivider()
+                FormRow(col, state, vm)
+            }
+        }
+        state.formError?.let {
+            Text(stringResource(it), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(start = 4.dp))
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            if (state.scannableColumns.isNotEmpty()) {
+                FilledTonalButton(
+                    onClick = vm::startScanAll,
+                    modifier = Modifier.weight(1f).height(44.dp),
+                    contentPadding = PaddingValues(horizontal = 12.dp),
+                ) {
+                    Icon(Icons.Filled.QrCodeScanner, null, Modifier.size(20.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text(stringResource(R.string.scan), style = MaterialTheme.typography.labelLarge)
+                }
+            }
+            Button(
+                onClick = vm::save,
+                enabled = !state.saving,
+                modifier = Modifier.weight(1f).height(44.dp),
+                contentPadding = PaddingValues(horizontal = 12.dp),
+                colors = ButtonDefaults.buttonColors(),
+            ) {
+                Icon(Icons.Filled.Check, null, Modifier.size(20.dp))
+                Spacer(Modifier.width(8.dp))
+                Text(stringResource(R.string.save), style = MaterialTheme.typography.labelLarge)
+            }
+        }
+    }
+}
+
+/** One field: caption on the left, input on the right, scan button at the end. */
+@Composable
+private fun FormRow(col: ColumnEntity, state: DataUiState, vm: DataEntryViewModel) {
+    val error = state.fieldErrors[col.id]
+    Column(Modifier.fillMaxWidth()) {
+        Row(
+            Modifier.fillMaxWidth().heightIn(min = 46.dp).padding(start = 14.dp, end = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Row(Modifier.width(FormLabelWidth), verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    col.name,
+                    style = MaterialTheme.typography.labelLarge,
+                    color = if (error != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+                if (col.unique) {
+                    Icon(
+                        Icons.Filled.Fingerprint, stringResource(R.string.flag_unique),
+                        Modifier.padding(start = 4.dp).size(13.dp),
+                        tint = MaterialTheme.colorScheme.primary,
+                    )
+                }
+            }
+            if (col.type == ColumnType.DATETIME_AUTO) {
+                val existing = state.form[col.id]?.toLongOrNull()
+                Text(
+                    existing?.let { UiFormat.dateTimeSeconds(it) } ?: stringResource(R.string.auto_value),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.outline,
+                    modifier = Modifier.weight(1f).padding(end = 10.dp),
+                    maxLines = 1,
+                )
+                Icon(Icons.Filled.Schedule, null, Modifier.padding(end = 10.dp).size(18.dp), tint = MaterialTheme.colorScheme.outline)
+            } else {
+                BareTextField(
+                    value = state.form[col.id].orEmpty(),
+                    onValueChange = { vm.setValue(col.id, it) },
+                    isError = error != null,
+                    keyboardOptions = KeyboardOptions(
+                        keyboardType = if (col.type == ColumnType.NUMBER) KeyboardType.Decimal else KeyboardType.Text,
+                        imeAction = ImeAction.Next,
+                    ),
+                    textStyle = MaterialTheme.typography.bodyLarge.merge(TabularStyle),
+                    modifier = Modifier.weight(1f).padding(vertical = 12.dp),
+                )
+                if (col.scannable) {
+                    IconButton(onClick = { vm.startScanField(col.id) }) {
+                        Icon(
+                            Icons.Filled.QrCodeScanner, stringResource(R.string.scan_field, col.name),
+                            Modifier.size(20.dp), tint = MaterialTheme.colorScheme.primary,
+                        )
+                    }
+                } else {
+                    Spacer(Modifier.width(10.dp))
+                }
+            }
+        }
+        if (error != null) {
+            Text(
+                stringResource(error),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.error,
+                modifier = Modifier.padding(start = 14.dp + FormLabelWidth, bottom = 6.dp),
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun RowsTable(state: DataUiState, vm: DataEntryViewModel) {
+    val hScroll = rememberScrollState()
+    val listState = rememberLazyListState()
+    val totalWidth: Dp = NumberColumnWidth + CellWidth * state.columns.size
+    val stripe = MaterialTheme.colorScheme.surfaceContainerLow
+    val plain = MaterialTheme.colorScheme.surfaceContainerLowest
+    val selectedBg = MaterialTheme.colorScheme.primaryContainer
+    val grid = MaterialTheme.colorScheme.outlineVariant
+
+    Surface(
+        modifier = Modifier.fillMaxSize().padding(horizontal = 12.dp).padding(bottom = 8.dp),
+        shape = MaterialTheme.shapes.large,
+        color = plain,
+        border = androidx.compose.foundation.BorderStroke(1.dp, grid),
+    ) {
+        if (state.displayed.isEmpty()) {
+            Column {
+                Box(Modifier.horizontalScroll(hScroll)) { HeaderRow(state, vm, totalWidth) }
+                Column(
+                    Modifier.fillMaxSize(),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center,
+                ) {
+                    Icon(Icons.Outlined.TableRows, null, Modifier.size(32.dp), tint = MaterialTheme.colorScheme.outline)
+                    Spacer(Modifier.height(6.dp))
+                    Text(stringResource(R.string.table_empty), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(stringResource(R.string.table_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.outline)
+                }
+            }
+            return@Surface
+        }
+        Box(Modifier.fillMaxSize().horizontalScroll(hScroll)) {
+            LazyColumn(Modifier.width(totalWidth).fillMaxHeight(), state = listState) {
+                stickyHeader { HeaderRow(state, vm, totalWidth) }
+                itemsIndexed(state.displayed, key = { _, r -> r.row.id }) { index, r ->
+                    val bg = when {
+                        r.row.id == state.editingRowId -> selectedBg
+                        index % 2 == 1 -> stripe
+                        else -> plain
+                    }
+                    Row(
+                        Modifier
+                            .width(totalWidth)
+                            .height(RowHeight)
+                            .background(bg)
+                            .combinedClickable(
+                                onClick = { vm.startEdit(r.row.id) },
+                                onLongClick = { vm.deleteRow(r.row.id) },
+                            ),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            r.number.toString(),
+                            Modifier.width(NumberColumnWidth).padding(horizontal = 8.dp),
+                            color = MaterialTheme.colorScheme.outline,
+                            style = MaterialTheme.typography.labelMedium.merge(TabularStyle),
+                            textAlign = TextAlign.End,
+                        )
+                        state.columns.forEach { col ->
+                            VerticalDivider(color = grid)
+                            val raw = r.row.values[col.id]
+                            val isNumber = col.type == ColumnType.NUMBER
+                            Text(
+                                text = if (col.type == ColumnType.DATETIME_AUTO) raw?.toLongOrNull()?.let { UiFormat.dateTime(it) } ?: "" else raw.orEmpty(),
+                                modifier = Modifier.width(CellWidth).padding(horizontal = 8.dp),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                textAlign = if (isNumber) TextAlign.End else TextAlign.Start,
+                                style = MaterialTheme.typography.bodyMedium.merge(TabularStyle),
+                                color = if (col.type == ColumnType.DATETIME_AUTO) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun HeaderRow(state: DataUiState, vm: DataEntryViewModel, totalWidth: Dp) {
+    Column(Modifier.width(totalWidth)) {
+        Row(
+            Modifier
+                .width(totalWidth)
+                .height(34.dp)
+                .background(MaterialTheme.colorScheme.surfaceContainerHigh),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            HeaderCell(stringResource(R.string.row_number), NumberColumnWidth, state.sort.columnId == null, state.sort.ascending, end = true) {
+                vm.toggleSort(null)
+            }
+            state.columns.forEach { col ->
+                VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                HeaderCell(col.name, CellWidth, state.sort.columnId == col.id, state.sort.ascending) { vm.toggleSort(col.id) }
+            }
+        }
+        Box(Modifier.width(totalWidth).height(1.dp).background(MaterialTheme.colorScheme.outlineVariant))
+    }
+}
+
+@Composable
+private fun HeaderCell(title: String, width: Dp, active: Boolean, ascending: Boolean, end: Boolean = false, onClick: () -> Unit) {
+    Row(
+        Modifier.width(width).fillMaxHeight().clickable(onClick = onClick).padding(horizontal = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = if (end) Arrangement.End else Arrangement.Start,
+    ) {
+        Text(
+            title,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            style = MaterialTheme.typography.labelMedium,
+            color = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.weight(1f, fill = false),
+        )
+        if (active) {
+            Icon(
+                if (ascending) Icons.Filled.ArrowUpward else Icons.Filled.ArrowDownward,
+                null,
+                Modifier.padding(start = 2.dp).size(12.dp),
+                tint = MaterialTheme.colorScheme.primary,
+            )
+        }
+    }
+}

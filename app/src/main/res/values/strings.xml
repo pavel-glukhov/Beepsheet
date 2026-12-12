@@ -1,0 +1,105 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Beepsheet</string>
+
+    <string name="sheets_title">Sheets</string>
+    <string name="sheets_empty">No sheets yet.\nTap + to create one.</string>
+    <string name="sheet_modified">changed %1$s</string>
+    <plurals name="rows_count">
+        <item quantity="one">%d row</item>
+        <item quantity="other">%d rows</item>
+    </plurals>
+    <string name="action_create">New sheet</string>
+    <string name="action_edit_structure">Edit structure</string>
+    <string name="action_duplicate">Duplicate structure</string>
+    <string name="action_export">Export</string>
+    <string name="action_delete">Delete</string>
+    <string name="action_settings">Settings</string>
+    <string name="action_more">More</string>
+    <string name="back">Back</string>
+    <string name="cancel">Cancel</string>
+    <string name="delete">Delete</string>
+    <string name="save">Save</string>
+    <string name="delete_sheet_title">Delete sheet?</string>
+    <string name="delete_sheet_text">Sheet “%1$s” and all its rows will be deleted. This cannot be undone.</string>
+
+    <string name="editor_new_title">New sheet</string>
+    <string name="editor_edit_title">Sheet structure</string>
+    <string name="sheet_name">Sheet name</string>
+    <string name="columns">Columns</string>
+    <string name="add_column">Add column</string>
+    <string name="column_name">Column name</string>
+    <string name="column_type">Type</string>
+    <string name="type_text">Text</string>
+    <string name="type_number">Number</string>
+    <string name="type_datetime_auto">Date &amp; time (auto)</string>
+    <string name="flag_scannable">Scannable</string>
+    <string name="flag_unique">Unique</string>
+    <string name="drag_to_reorder">Drag to reorder</string>
+    <string name="delete_column">Delete column</string>
+    <string name="error_name_required">Enter a sheet name</string>
+    <string name="error_column_name_required">Enter a column name</string>
+    <string name="error_column_name_duplicate">Column names must not repeat</string>
+    <string name="error_no_columns">Add at least one column</string>
+    <string name="delete_column_title">Delete column?</string>
+    <string name="delete_column_text">Column “%1$s” and all its values in this sheet will be deleted when you save.</string>
+    <string name="default_column_name">Code</string>
+    <string name="new_column_name">Column %1$d</string>
+    <string name="copy_suffix">%1$s (copy)</string>
+
+    <string name="scan">Scan</string>
+    <string name="scan_field">Scan into %1$s</string>
+    <string name="editing_row">Editing row #%1$d</string>
+    <string name="auto_value">Filled in automatically</string>
+    <string name="error_not_number">Not a number</string>
+    <string name="error_empty_row">Fill in at least one field</string>
+    <string name="row_deleted">Row #%1$d deleted</string>
+    <string name="undo">Undo</string>
+    <string name="total_rows">Total: %1$d</string>
+    <string name="table_empty">No rows yet</string>
+    <string name="row_number">#</string>
+    <string name="dup_title">Duplicate</string>
+    <string name="dup_text">“%1$s” is already in column “%2$s” (row #%3$d).</string>
+    <string name="dup_skip">Skip</string>
+    <string name="dup_add">Add anyway</string>
+    <string name="dup_open">Open row</string>
+
+    <string name="scan_for">Scan: %1$s</string>
+    <string name="torch">Flashlight</string>
+    <string name="close">Close</string>
+    <string name="camera_permission_needed">Camera access is needed to scan codes.</string>
+    <string name="grant">Allow</string>
+    <string name="open_settings">Open settings</string>
+
+    <string name="export_title">Export “%1$s”</string>
+    <string name="format_csv">CSV</string>
+    <string name="format_xlsx">Excel (XLSX)</string>
+    <string name="save_to_file">Save to file</string>
+    <string name="share">Share</string>
+    <string name="export_saved">File saved</string>
+    <string name="export_failed">Export failed: %1$s</string>
+    <string name="exporting">Exporting…</string>
+
+    <string name="settings_title">Settings</string>
+    <string name="csv_section">CSV export</string>
+    <string name="csv_delimiter">Delimiter</string>
+    <string name="delim_semicolon">Semicolon (;), decimal comma</string>
+    <string name="delim_comma">Comma (,), decimal point</string>
+    <string name="csv_protect">Protect codes for Excel</string>
+    <string name="csv_protect_desc">Keeps leading zeros and long codes when the file is opened in Excel</string>
+    <string name="feedback_section">Scan feedback</string>
+    <string name="sound">Sound</string>
+    <string name="vibration">Vibration</string>
+    <string name="formats_section">Barcode formats</string>
+    <string name="formats_desc">Turn off formats you don\'t need to avoid false reads</string>
+    <string name="formats_2d">2D codes</string>
+    <string name="formats_1d">1D barcodes</string>
+    <string name="about_offline">Works offline. No ads, no tracking, no internet permission.</string>
+    <string name="table_hint">Tap a row to edit, hold to delete</string>
+    <string name="scan_step">%1$d of %2$d</string>
+    <plurals name="columns_count">
+        <item quantity="one">%d column</item>
+        <item quantity="other">%d columns</item>
+    </plurals>
+    <string name="save_to_file_short">To file</string>
+</resources>

@@ -1,0 +1,41 @@
+package app.beepsheet.data
+
+import android.content.Context
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+
+data class SettingsState(
+    val csvDelimiter: Char = ';',
+    val csvProtectCodes: Boolean = true,
+    val sound: Boolean = true,
+    val vibration: Boolean = true,
+    /** Names of [app.beepsheet.scan.CodeFormat] entries the user turned off. */
+    val disabledFormats: Set<String> = emptySet(),
+)
+
+class AppSettings(context: Context) {
+    private val prefs = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
+    private val _state = MutableStateFlow(read())
+    val state: StateFlow<SettingsState> = _state.asStateFlow()
+
+    fun update(transform: (SettingsState) -> SettingsState) {
+        val next = transform(_state.value)
+        prefs.edit()
+            .putString("csvDelimiter", next.csvDelimiter.toString())
+            .putBoolean("csvProtectCodes", next.csvProtectCodes)
+            .putBoolean("sound", next.sound)
+            .putBoolean("vibration", next.vibration)
+            .putStringSet("disabledFormats", next.disabledFormats)
+            .apply()
+        _state.value = next
+    }
+
+    private fun read() = SettingsState(
+        csvDelimiter = prefs.getString("csvDelimiter", ";")?.firstOrNull() ?: ';',
+        csvProtectCodes = prefs.getBoolean("csvProtectCodes", true),
+        sound = prefs.getBoolean("sound", true),
+        vibration = prefs.getBoolean("vibration", true),
+        disabledFormats = prefs.getStringSet("disabledFormats", emptySet())?.toSet() ?: emptySet(),
+    )
+}

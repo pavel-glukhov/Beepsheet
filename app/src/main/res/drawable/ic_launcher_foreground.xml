@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <!-- finder squares -->
+    <path android:fillColor="#FFFFFFFF"
+        android:pathData="M32,32h18v18h-18z M36,36v10h10v-10z M58,32h18v18h-18z M62,36v10h10v-10z M32,58h18v18h-18z M36,62v10h10v-10z"
+        android:fillType="evenOdd" />
+    <path android:fillColor="#FFFFFFFF"
+        android:pathData="M39,39h4v4h-4z M65,39h4v4h-4z M39,65h4v4h-4z" />
+    <!-- table rows in the 4th quadrant -->
+    <path android:fillColor="#FFFFFFFF"
+        android:pathData="M58,58h18v4h-18z M58,65h18v4h-18z M58,72h18v4h-18z" />
+</vector>

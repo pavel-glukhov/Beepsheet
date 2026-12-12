@@ -1,0 +1,105 @@
+package app.beepsheet.data
+
+import androidx.room.withTransaction
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.withContext
+
+/** Column as edited in the sheet builder. id == null means a new column. */
+data class ColumnDraft(
+    val id: Long?,
+    val name: String,
+    val type: ColumnType,
+    val scannable: Boolean,
+    val unique: Boolean,
+    val pinned: Boolean = false,
+)
+
+class SheetRepository(private val db: AppDatabase, private val clock: () -> Long = System::currentTimeMillis) {
+    private val dao = db.dao()
+
+    fun observeSheets(): Flow<List<SheetSummary>> = dao.observeSheets()
+    fun observeSheet(id: Long): Flow<SheetEntity?> = dao.observeSheet(id)
+    fun observeColumns(sheetId: Long): Flow<List<ColumnEntity>> = dao.observeColumns(sheetId)
+
+    suspend fun getSheet(id: Long) = dao.getSheet(id)
+    suspend fun getColumns(sheetId: Long) = dao.getColumns(sheetId)
+    suspend fun rowCount(sheetId: Long) = dao.rowCount(sheetId)
+
+    /** Creates or updates a sheet's structure. Existing columns keep their ids, so their data stays. */
+    suspend fun saveStructure(sheetId: Long?, name: String, columns: List<ColumnDraft>): Long =
+        db.withTransaction {
+            val now = clock()
+            val id = if (sheetId == null) {
+                dao.insertSheet(SheetEntity(name = name.trim(), createdAt = now, updatedAt = now))
+            } else {
+                val sheet = requireNotNull(dao.getSheet(sheetId)) { "Sheet $sheetId not found" }
+                dao.updateSheet(sheet.copy(name = name.trim(), updatedAt = now))
+                sheetId
+            }
+            val keep = columns.mapNotNull { it.id }.toSet()
+            val removed = dao.getColumns(id).map { it.id }.filter { it !in keep }
+            if (removed.isNotEmpty()) dao.deleteColumns(removed)
+            columns.forEachIndexed { index, d ->
+                val entity = ColumnEntity(
+                    id = d.id ?: 0,
+                    sheetId = id,
+                    position = index,
+                    name = d.name.trim(),
+                    type = d.type,
+                    scannable = d.scannable && d.type.canScan,
+                    unique = d.unique,
+                    pinned = d.pinned,
+                )
+                if (d.id == null) dao.insertColumn(entity) else dao.updateColumn(entity)
+            }
+            id
+        }
+
+    suspend fun deleteSheet(id: Long) = dao.deleteSheet(id)
+
+    /** All rows of a sheet in creation order. */
+    suspend fun loadRows(sheetId: Long): List<RowData> = withContext(Dispatchers.IO) {
+        val (rows, cells) = db.withTransaction { dao.getRows(sheetId) to dao.getCells(sheetId) }
+        val byRow = HashMap<Long, HashMap<Long, String>>(rows.size * 2)
+        for (c in cells) byRow.getOrPut(c.rowId) { HashMap(8) }[c.columnId] = c.value
+        rows.map { RowData(it.id, it.createdAt, it.updatedAt, byRow[it.id] ?: emptyMap()) }
+    }
+
+    suspend fun findDuplicate(columnId: Long, value: String, excludeRowId: Long?): Long? =
+        dao.findDuplicate(columnId, value, excludeRowId ?: -1L)
+
+    suspend fun insertRow(sheetId: Long, values: Map<Long, String>): RowData = db.withTransaction {
+        val now = clock()
+        val rowId = dao.insertRow(RowEntity(sheetId = sheetId, createdAt = now, updatedAt = now))
+        val clean = values.filterValues { it.isNotEmpty() }
+        dao.insertCells(clean.map { CellEntity(rowId, it.key, it.value) })
+        dao.touchSheet(sheetId, now)
+        RowData(rowId, now, now, clean)
+    }
+
+    suspend fun updateRow(sheetId: Long, row: RowData, values: Map<Long, String>): RowData =
+        db.withTransaction {
+            val now = clock()
+            val clean = values.filterValues { it.isNotEmpty() }
+            dao.deleteCellsOfRow(row.id)
+            dao.insertCells(clean.map { CellEntity(row.id, it.key, it.value) })
+            dao.touchRow(row.id, now)
+            dao.touchSheet(sheetId, now)
+            row.copy(updatedAt = now, values = clean)
+        }
+
+    suspend fun deleteRow(sheetId: Long, rowId: Long) = db.withTransaction {
+        dao.deleteRow(rowId)
+        dao.touchSheet(sheetId, clock())
+    }
+
+    /** Undo of a delete: puts the row back with its original id and dates. */
+    suspend fun restoreRow(sheetId: Long, row: RowData, validColumns: Set<Long>) = db.withTransaction {
+        dao.insertRow(RowEntity(row.id, sheetId, row.createdAt, row.updatedAt))
+        dao.insertCells(
+            row.values.filterKeys { it in validColumns }.map { CellEntity(row.id, it.key, it.value) }
+        )
+        dao.touchSheet(sheetId, clock())
+    }
+}
