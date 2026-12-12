@@ -97,4 +97,27 @@
     </plurals>
     <string name="language_section">Тіл</string>
     <string name="language_system">Жүйе тілі</string>
+    <string name="count_mode">Санау режимі</string>
+    <string name="count_mode_desc">Парақта бар кодты қайта сканерлеу қайталану туралы ескертудің орнына санын 1-ге арттырады</string>
+    <string name="count_key_column">Код бағаны</string>
+    <string name="count_qty_column">Саны бағаны</string>
+    <string name="default_qty_column">Саны</string>
+    <string name="error_count_columns">Код бағанын және саны үшін басқа сандық бағанды таңдаңыз</string>
+    <string name="counted_plus">+1 · барлығы %1$s</string>
+    <string name="counted_new">Жаңа жол · 1</string>
+    <string name="counted_snackbar">№%1$d жол: саны %2$s</string>
+    <string name="counted_new_snackbar">Жаңа жол №%1$d</string>
+    <string name="count_badge">Санау</string>
+    <string name="autoexport_section">Автоэкспорт</string>
+    <string name="autoexport_enable">Парақтарды қалтаға автоматты түрде сақтау</string>
+    <string name="autoexport_desc">Әр өзгерістен кейін парақ бір файлға жазылады. Файл серверге жетуі үшін Nextcloud, Drive не Syncthing қалтасын таңдаңыз.</string>
+    <string name="autoexport_folder">Қалта</string>
+    <string name="autoexport_choose">Таңдау</string>
+    <string name="autoexport_not_chosen">Таңдалмаған</string>
+    <string name="autoexport_format">Пішім</string>
+    <string name="format_both">Екеуі де</string>
+    <string name="autoexport_last">Соңғы экспорт: %1$s</string>
+    <string name="autoexport_never">Әзірге экспорт болмады</string>
+    <string name="autoexport_error">Қалтаға рұқсат жоқ. Оны қайта таңдаңыз.</string>
+    <string name="autoexport_now">Барлығын қазір экспорттау</string>
 </resources>

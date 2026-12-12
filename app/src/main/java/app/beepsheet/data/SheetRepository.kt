@@ -15,6 +15,9 @@ data class ColumnDraft(
     val pinned: Boolean = false,
 )
 
+/** Counting mode settings as chosen in the builder; columns are given by their index in the draft list. */
+data class CountSettings(val keyIndex: Int, val qtyIndex: Int)
+
 class SheetRepository(private val db: AppDatabase, private val clock: () -> Long = System::currentTimeMillis) {
     private val dao = db.dao()
 
@@ -27,7 +30,12 @@ class SheetRepository(private val db: AppDatabase, private val clock: () -> Long
     suspend fun rowCount(sheetId: Long) = dao.rowCount(sheetId)
 
     /** Creates or updates a sheet's structure. Existing columns keep their ids, so their data stays. */
-    suspend fun saveStructure(sheetId: Long?, name: String, columns: List<ColumnDraft>): Long =
+    suspend fun saveStructure(
+        sheetId: Long?,
+        name: String,
+        columns: List<ColumnDraft>,
+        count: CountSettings? = null,
+    ): Long =
         db.withTransaction {
             val now = clock()
             val id = if (sheetId == null) {
@@ -40,7 +48,7 @@ class SheetRepository(private val db: AppDatabase, private val clock: () -> Long
             val keep = columns.mapNotNull { it.id }.toSet()
             val removed = dao.getColumns(id).map { it.id }.filter { it !in keep }
             if (removed.isNotEmpty()) dao.deleteColumns(removed)
-            columns.forEachIndexed { index, d ->
+            val ids = columns.mapIndexed { index, d ->
                 val entity = ColumnEntity(
                     id = d.id ?: 0,
                     sheetId = id,
@@ -51,8 +59,16 @@ class SheetRepository(private val db: AppDatabase, private val clock: () -> Long
                     unique = d.unique,
                     pinned = d.pinned,
                 )
-                if (d.id == null) dao.insertColumn(entity) else dao.updateColumn(entity)
+                if (d.id == null) dao.insertColumn(entity) else { dao.updateColumn(entity); d.id }
             }
+            val sheet = requireNotNull(dao.getSheet(id))
+            dao.updateSheet(
+                sheet.copy(
+                    countMode = count != null,
+                    countKeyColumnId = count?.let { ids.getOrNull(it.keyIndex) },
+                    countQtyColumnId = count?.let { ids.getOrNull(it.qtyIndex) },
+                )
+            )
             id
         }
 

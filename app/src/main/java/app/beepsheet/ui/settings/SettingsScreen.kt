@@ -1,5 +1,24 @@
 package app.beepsheet.ui.settings
 
+import android.content.Intent
+import android.net.Uri
+import android.provider.DocumentsContract
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.material.icons.outlined.Folder
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.TextButton
+import androidx.compose.ui.text.style.TextOverflow
+import app.beepsheet.data.AppSettings
+import app.beepsheet.data.AutoExportFormat
+import app.beepsheet.data.SettingsState
+import app.beepsheet.ui.common.FitText
+import app.beepsheet.ui.common.UiFormat
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -111,6 +130,10 @@ fun SettingsScreen(onBack: () -> Unit) {
             }
 
             Spacer(Modifier.height(18.dp))
+            SectionTitle(stringResource(R.string.autoexport_section))
+            AutoExportCard(s, settings)
+
+            Spacer(Modifier.height(18.dp))
             SectionTitle(stringResource(R.string.feedback_section))
             SectionCard {
                 SwitchRow(stringResource(R.string.sound), null, s.sound) { v -> settings.update { it.copy(sound = v) } }
@@ -179,4 +202,114 @@ private fun SwitchRow(title: String, subtitle: String?, checked: Boolean, onChan
         Spacer(Modifier.width(12.dp))
         Switch(checked = checked, onCheckedChange = null)
     }
+}
+
+@Composable
+private fun AutoExportCard(s: SettingsState, settings: AppSettings) {
+    val context = LocalContext.current
+    val autoExporter = context.app.autoExporter
+    val status by autoExporter.status.collectAsStateWithLifecycle()
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+        if (uri != null) {
+            val flags = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+            runCatching { context.contentResolver.takePersistableUriPermission(uri, flags) }
+            val old = s.autoExportFolder
+            if (old != null && old != uri.toString()) {
+                runCatching { context.contentResolver.releasePersistableUriPermission(Uri.parse(old), flags) }
+            }
+            settings.update { it.copy(autoExportFolder = uri.toString(), autoExport = true) }
+            autoExporter.exportAll()
+        }
+    }
+    SectionCard {
+        SwitchRow(stringResource(R.string.autoexport_enable), stringResource(R.string.autoexport_desc), s.autoExport) { v ->
+            if (v && s.autoExportFolder == null) {
+                picker.launch(null)
+            } else {
+                settings.update { it.copy(autoExport = v) }
+                if (v) autoExporter.exportAll()
+            }
+        }
+        if (s.autoExport || s.autoExportFolder != null) {
+            RowDivider()
+            CardRow(Modifier.padding(vertical = 2.dp)) {
+                Icon(Icons.Outlined.Folder, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                Spacer(Modifier.width(10.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(stringResource(R.string.autoexport_folder), style = MaterialTheme.typography.bodyMedium)
+                    Text(
+                        s.autoExportFolder?.let { folderLabel(context, it) } ?: stringResource(R.string.autoexport_not_chosen),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                Spacer(Modifier.width(8.dp))
+                OutlinedButton(onClick = { picker.launch(s.autoExportFolder?.let(Uri::parse)) }, contentPadding = PaddingValues(horizontal = 14.dp)) {
+                    FitText(stringResource(R.string.autoexport_choose), style = MaterialTheme.typography.labelLarge)
+                }
+            }
+            RowDivider()
+            Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
+                Text(stringResource(R.string.autoexport_format), style = MaterialTheme.typography.bodyMedium)
+                Spacer(Modifier.height(8.dp))
+                val options = listOf(
+                    AutoExportFormat.XLSX to "XLSX",
+                    AutoExportFormat.CSV to "CSV",
+                    AutoExportFormat.BOTH to stringResource(R.string.format_both),
+                )
+                SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                    options.forEachIndexed { i, (f, label) ->
+                        SegmentedButton(
+                            selected = s.autoExportFormat == f,
+                            onClick = {
+                                settings.update { it.copy(autoExportFormat = f) }
+                                autoExporter.exportAll()
+                            },
+                            shape = SegmentedButtonDefaults.itemShape(i, options.size),
+                            icon = {},
+                            label = { FitText(label, style = MaterialTheme.typography.labelLarge) },
+                        )
+                    }
+                }
+            }
+            RowDivider()
+            CardRow(Modifier.padding(vertical = 2.dp)) {
+                val failed = status.failed
+                Text(
+                    when {
+                        failed -> stringResource(R.string.autoexport_error)
+                        status.lastAt > 0 -> stringResource(
+                            R.string.autoexport_last,
+                            UiFormat.dateTime(status.lastAt),
+                        )
+                        else -> stringResource(R.string.autoexport_never)
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (failed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.weight(1f),
+                )
+                Spacer(Modifier.width(8.dp))
+                TextButton(
+                    onClick = { autoExporter.exportAll() },
+                    enabled = s.autoExportReady && !status.running,
+                    contentPadding = PaddingValues(horizontal = 10.dp),
+                ) {
+                    FitText(stringResource(R.string.autoexport_now), style = MaterialTheme.typography.labelLarge)
+                }
+            }
+        }
+    }
+}
+
+/** A readable name for a picked folder: the provider's display name, else the path tail. */
+private fun folderLabel(context: android.content.Context, uriString: String): String {
+    val tree = Uri.parse(uriString)
+    return runCatching {
+        val doc = DocumentsContract.buildDocumentUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree))
+        context.contentResolver.query(doc, arrayOf(DocumentsContract.Document.COLUMN_DISPLAY_NAME), null, null, null)
+            ?.use { c -> if (c.moveToFirst()) c.getString(0) else null }
+    }.getOrNull() ?: runCatching { DocumentsContract.getTreeDocumentId(tree).substringAfterLast(':').ifEmpty { "/" } }
+        .getOrDefault(uriString)
 }

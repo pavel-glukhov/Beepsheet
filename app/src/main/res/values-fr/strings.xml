@@ -99,4 +99,27 @@
     </plurals>
     <string name="language_section">Langue</string>
     <string name="language_system">Langue du système</string>
+    <string name="count_mode">Mode comptage</string>
+    <string name="count_mode_desc">Scanner un code déjà présent ajoute 1 à sa quantité au lieu de signaler un doublon</string>
+    <string name="count_key_column">Colonne du code</string>
+    <string name="count_qty_column">Colonne de quantité</string>
+    <string name="default_qty_column">Qté</string>
+    <string name="error_count_columns">Choisissez une colonne de code et une autre colonne numérique pour la quantité</string>
+    <string name="counted_plus">+1 · total %1$s</string>
+    <string name="counted_new">Nouvelle ligne · 1</string>
+    <string name="counted_snackbar">Ligne n° %1$d : quantité %2$s</string>
+    <string name="counted_new_snackbar">Nouvelle ligne n° %1$d</string>
+    <string name="count_badge">Comptage</string>
+    <string name="autoexport_section">Export automatique</string>
+    <string name="autoexport_enable">Enregistrer automatiquement les feuilles dans un dossier</string>
+    <string name="autoexport_desc">Après chaque modification, la feuille est écrite dans un seul fichier. Choisissez un dossier Nextcloud, Drive ou Syncthing pour l’envoyer sur votre serveur.</string>
+    <string name="autoexport_folder">Dossier</string>
+    <string name="autoexport_choose">Choisir</string>
+    <string name="autoexport_not_chosen">Non choisi</string>
+    <string name="autoexport_format">Format</string>
+    <string name="format_both">Les deux</string>
+    <string name="autoexport_last">Dernier export : %1$s</string>
+    <string name="autoexport_never">Aucun export pour l’instant</string>
+    <string name="autoexport_error">Pas d’accès au dossier. Choisissez-le à nouveau.</string>
+    <string name="autoexport_now">Tout exporter maintenant</string>
 </resources>

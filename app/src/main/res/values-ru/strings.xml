@@ -107,4 +107,27 @@
     <string name="save_to_file_short">В файл</string>
     <string name="language_section">Язык</string>
     <string name="language_system">Как в системе</string>
+    <string name="count_mode">Режим подсчёта</string>
+    <string name="count_mode_desc">Повторный скан кода, который уже есть в листе, прибавляет 1 к количеству вместо предупреждения о повторе</string>
+    <string name="count_key_column">Колонка кода</string>
+    <string name="count_qty_column">Колонка количества</string>
+    <string name="default_qty_column">Кол-во</string>
+    <string name="error_count_columns">Выберите колонку кода и другую, числовую, колонку для количества</string>
+    <string name="counted_plus">+1 · всего %1$s</string>
+    <string name="counted_new">Новая строка · 1</string>
+    <string name="counted_snackbar">Строка №%1$d: количество %2$s</string>
+    <string name="counted_new_snackbar">Новая строка №%1$d</string>
+    <string name="count_badge">Подсчёт</string>
+    <string name="autoexport_section">Автоэкспорт</string>
+    <string name="autoexport_enable">Автоматически сохранять листы в папку</string>
+    <string name="autoexport_desc">После каждого изменения лист записывается в один файл. Выберите папку Nextcloud, Drive или Syncthing, чтобы файл попадал на сервер.</string>
+    <string name="autoexport_folder">Папка</string>
+    <string name="autoexport_choose">Выбрать</string>
+    <string name="autoexport_not_chosen">Не выбрана</string>
+    <string name="autoexport_format">Формат</string>
+    <string name="format_both">Оба</string>
+    <string name="autoexport_last">Последняя выгрузка: %1$s</string>
+    <string name="autoexport_never">Выгрузок ещё не было</string>
+    <string name="autoexport_error">Нет доступа к папке. Выберите её заново.</string>
+    <string name="autoexport_now">Выгрузить всё сейчас</string>
 </resources>

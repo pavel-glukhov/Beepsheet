@@ -8,6 +8,7 @@ import app.beepsheet.data.ColumnEntity
 import app.beepsheet.data.ColumnType
 import app.beepsheet.data.RowData
 import app.beepsheet.data.SheetRepository
+import java.math.BigDecimal
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -20,8 +21,9 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import java.math.BigDecimal
 
 /** A row with its stable number (1-based position in creation order). */
 data class DisplayRow(val number: Int, val row: RowData)
@@ -56,9 +58,24 @@ data class DataUiState(
     /** Number of fields in the current scan run, for the "2 of 3" hint. */
     val scanTotal: Int = 0,
     val saving: Boolean = false,
+    val countMode: Boolean = false,
+    val countKeyId: Long? = null,
+    val countQtyId: Long? = null,
+    /** Result of the last counting scan, shown on the scanner. */
+    val countFeedback: CountFeedback? = null,
 ) {
+    /** Counting is on and both of its columns still exist. */
+    val countActive get() = countMode && columns.any { it.id == countKeyId } && columns.any { it.id == countQtyId }
     val scannerOpen get() = scanQueue.isNotEmpty()
     val scannableColumns get() = columns.filter { it.scannable && it.type.canScan }
+}
+
+data class CountFeedback(val isNew: Boolean, val total: String, val tick: Int)
+
+/** Lets the screen's data changes reach auto-export without the ViewModel knowing about files. */
+interface ChangeListener {
+    fun changed(sheetId: Long)
+    fun flush(sheetId: Long)
 }
 
 sealed interface DataEvent {
@@ -67,9 +84,15 @@ sealed interface DataEvent {
     data object RowSaved : DataEvent
     data class RowDeleted(val row: RowData, val number: Int) : DataEvent
     data class Message(@StringRes val text: Int) : DataEvent
+    /** A counting scan or save; [before] is null when a new row was created. */
+    data class Counted(val before: RowData?, val after: RowData, val number: Int, val total: String) : DataEvent
 }
 
-class DataEntryViewModel(private val repo: SheetRepository, private val sheetId: Long) : ViewModel() {
+class DataEntryViewModel(
+    private val repo: SheetRepository,
+    private val sheetId: Long,
+    private val listener: ChangeListener? = null,
+) : ViewModel() {
 
     private val _state = MutableStateFlow(DataUiState())
     val state: StateFlow<DataUiState> = _state.asStateFlow()
@@ -82,10 +105,16 @@ class DataEntryViewModel(private val repo: SheetRepository, private val sheetId:
     /** (columnId, value) pairs the user chose to add despite a duplicate. */
     private val allowedDuplicates = mutableSetOf<Pair<Long, String>>()
     private var sortJob: Job? = null
+    /** Fast repeated scans must not create the same new row twice. */
+    private val countLock = Mutex()
 
     init {
         viewModelScope.launch {
-            repo.observeSheet(sheetId).filterNotNull().collect { s -> _state.update { it.copy(sheetName = s.name) } }
+            repo.observeSheet(sheetId).filterNotNull().collect { s ->
+                _state.update {
+                    it.copy(sheetName = s.name, countMode = s.countMode, countKeyId = s.countKeyColumnId, countQtyId = s.countQtyColumnId)
+                }
+            }
         }
         viewModelScope.launch {
             // Reload when the structure changes (e.g. after editing it); values survive since cells use column ids.
@@ -160,6 +189,14 @@ class DataEntryViewModel(private val repo: SheetRepository, private val sheetId:
         }
         _state.update { it.copy(saving = true) }
         try {
+            if (s.countActive && s.editingRowId == null && values[s.countKeyId] != null) {
+                val key = s.countKeyId!!
+                val qty = s.countQtyId!!
+                val increment = values[qty]?.toBigDecimalOrNull() ?: BigDecimal.ONE
+                countValue(values.getValue(key), increment, values - key - qty)
+                _state.update { it.copy(form = emptyMap(), fieldErrors = emptyMap(), formError = null) }
+                return
+            }
             // Duplicates are caught before the row is written.
             for (c in s.columns) {
                 val v = values[c.id] ?: continue
@@ -184,6 +221,7 @@ class DataEntryViewModel(private val repo: SheetRepository, private val sheetId:
                 val inserted = repo.insertRow(sheetId, values)
                 setRows(rows + inserted)
             }
+            listener?.changed(sheetId)
             allowedDuplicates.clear()
             _state.update {
                 it.copy(
@@ -226,6 +264,11 @@ class DataEntryViewModel(private val repo: SheetRepository, private val sheetId:
     /** "Scan" button: fills every empty scannable field in column order (all of them if none is empty). */
     fun startScanAll() {
         val s = _state.value
+        if (s.countActive) {
+            // Counting: the scanner stays on the code column until closed.
+            _state.update { it.copy(scanQueue = listOf(s.countKeyId!!), scanTotal = 1) }
+            return
+        }
         val scannable = s.scannableColumns
         if (scannable.isEmpty()) return
         val empty = scannable.filter { s.form[it.id].isNullOrBlank() }
@@ -242,6 +285,19 @@ class DataEntryViewModel(private val repo: SheetRepository, private val sheetId:
         if (s.duplicate != null) return
         val colId = s.scanQueue.firstOrNull() ?: return
         val col = s.columns.firstOrNull { it.id == colId } ?: return
+        if (s.countActive && colId == s.countKeyId) {
+            val value = if (col.type == ColumnType.NUMBER) normalizeNumber(raw.trim()) else raw.trim()
+            if (value.isNullOrEmpty()) {
+                _events.tryEmit(DataEvent.Alert)
+                _events.tryEmit(DataEvent.Message(R.string.error_not_number))
+                return
+            }
+            viewModelScope.launch {
+                countValue(value, BigDecimal.ONE, emptyMap())
+                _events.emit(DataEvent.ScanAccepted)
+            }
+            return
+        }
         val value = when (col.type) {
             ColumnType.NUMBER -> normalizeNumber(raw.trim()) ?: run {
                 _events.tryEmit(DataEvent.Alert)
@@ -286,6 +342,58 @@ class DataEntryViewModel(private val repo: SheetRepository, private val sheetId:
         }
     }
 
+    // ----- counting -----
+
+    /** Adds [increment] to the row whose code is [code], or creates that row. The scanner stays open. */
+    private suspend fun countValue(code: String, increment: BigDecimal, extra: Map<Long, String>) = countLock.withLock {
+        val s = _state.value
+        val key = s.countKeyId ?: return@withLock
+        val qty = s.countQtyId ?: return@withLock
+        val existingId = repo.findDuplicate(key, code, null)
+        val existing = existingId?.let { id -> rows.firstOrNull { it.id == id } }
+        val event: DataEvent.Counted
+        if (existing != null) {
+            val current = existing.values[qty]?.toBigDecimalOrNull() ?: BigDecimal.ZERO
+            val total = plain(current + increment)
+            val updated = repo.updateRow(sheetId, existing, existing.values + extra.filterValues { it.isNotEmpty() } + (qty to total))
+            setRows(rows.map { if (it.id == updated.id) updated else it })
+            event = DataEvent.Counted(existing, updated, numbers[updated.id] ?: 0, total)
+        } else {
+            val values = extra.toMutableMap()
+            values[key] = code
+            values[qty] = plain(increment)
+            for (c in s.columns) if (c.type == ColumnType.DATETIME_AUTO) values[c.id] = System.currentTimeMillis().toString()
+            val inserted = repo.insertRow(sheetId, values)
+            setRows(rows + inserted)
+            event = DataEvent.Counted(null, inserted, numbers[inserted.id] ?: 0, plain(increment))
+        }
+        listener?.changed(sheetId)
+        _state.update {
+            it.copy(countFeedback = CountFeedback(event.before == null, event.total, (it.countFeedback?.tick ?: 0) + 1))
+        }
+        _events.emit(event)
+    }
+
+    fun undoCount(e: DataEvent.Counted) {
+        viewModelScope.launch {
+            if (e.before == null) {
+                repo.deleteRow(sheetId, e.after.id)
+                setRows(rows.filterNot { it.id == e.after.id })
+            } else {
+                val current = rows.firstOrNull { it.id == e.after.id } ?: return@launch
+                val restored = repo.updateRow(sheetId, current, e.before.values)
+                setRows(rows.map { if (it.id == restored.id) restored else it })
+            }
+            listener?.changed(sheetId)
+        }
+    }
+
+    private fun plain(v: BigDecimal): String = if (v.signum() == 0) "0" else v.stripTrailingZeros().toPlainString()
+
+    override fun onCleared() {
+        listener?.flush(sheetId)
+    }
+
     // ----- table -----
 
     fun toggleSort(columnId: Long?) = _state.update { s ->
@@ -303,6 +411,7 @@ class DataEntryViewModel(private val repo: SheetRepository, private val sheetId:
         val number = numbers[rowId] ?: 0
         viewModelScope.launch {
             repo.deleteRow(sheetId, rowId)
+            listener?.changed(sheetId)
             if (_state.value.editingRowId == rowId) cancelEdit()
             setRows(rows.filterNot { it.id == rowId })
             _events.emit(DataEvent.RowDeleted(row, number))
@@ -312,6 +421,7 @@ class DataEntryViewModel(private val repo: SheetRepository, private val sheetId:
     fun undoDelete(row: RowData) {
         viewModelScope.launch {
             repo.restoreRow(sheetId, row, _state.value.columns.map { it.id }.toSet())
+            listener?.changed(sheetId)
             setRows((rows + row).sortedBy { it.id })
         }
     }

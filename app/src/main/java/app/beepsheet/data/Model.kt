@@ -23,6 +23,10 @@ data class SheetEntity(
     val name: String,
     val createdAt: Long,
     val updatedAt: Long,
+    /** Counting mode: scanning a code that already exists adds 1 to its quantity. */
+    @ColumnInfo(defaultValue = "0") val countMode: Boolean = false,
+    val countKeyColumnId: Long? = null,
+    val countQtyColumnId: Long? = null,
 )
 
 @Entity(

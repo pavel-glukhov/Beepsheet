@@ -5,11 +5,15 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performScrollTo
 import androidx.test.core.app.ApplicationProvider
 import app.beepsheet.BeepsheetApp
+import app.beepsheet.R
 import app.beepsheet.data.ColumnDraft
 import app.beepsheet.data.ColumnType
+import app.beepsheet.data.CountSettings
 import app.beepsheet.ui.common.ExportDialog
 import app.beepsheet.ui.data.DataEntryScreen
 import app.beepsheet.ui.data.DuplicateDialog
@@ -67,6 +71,8 @@ class ScreenshotTest {
         )
     }
 
+    private var countSheet = 0L
+
     private fun seed(lang: String): Long = runBlocking {
         val s = sample(lang)
         val repo = app.repository
@@ -90,10 +96,10 @@ class ScreenshotTest {
                 cols[4].id to (1_765_530_000_000L + i * 95_000L).toString(),
             ))
         }
-        repo.saveStructure(null, s.other[0], listOf(
-            ColumnDraft(null, "EAN-13", ColumnType.TEXT, true, true),
+        countSheet = repo.saveStructure(null, s.other[0], listOf(
+            ColumnDraft(null, "EAN-13", ColumnType.TEXT, true, false),
             ColumnDraft(null, s.cols[3], ColumnType.NUMBER, false, false),
-        ))
+        ), CountSettings(0, 1))
         repo.saveStructure(null, s.other[1], listOf(ColumnDraft(null, "ISBN", ColumnType.TEXT, true, true)))
         id
     }
@@ -116,6 +122,7 @@ class ScreenshotTest {
                     "list" -> SheetListScreen({}, {}, {}, {}, {})
                     "data" -> DataEntryScreen(id, {}, {})
                     "editor" -> SheetEditorScreen(id, null, {}, {})
+                    "editor_count" -> SheetEditorScreen(countSheet, null, {}, {})
                     "settings" -> SettingsScreen {}
                     "export" -> { SheetListScreen({}, {}, {}, {}, {}); ExportDialog(id, s.sheet) {} }
                     "duplicate" -> {
@@ -126,11 +133,23 @@ class ScreenshotTest {
             }
         }
         val dir = "$out/$lang" + if (dark) "-dark" else ""
-        for (name in listOf("list", "data", "editor", "settings")) {
+        for (name in listOf("list", "data", "editor", "editor_count", "settings")) {
             screen = name
             settle()
             compose.onRoot().captureRoboImage("$dir/$name.png")
         }
+        // Settings scrolled to the auto-export card, with a folder chosen.
+        app.settings.update {
+            it.copy(
+                autoExport = true,
+                autoExportFolder = "content://com.android.externalstorage.documents/tree/primary%3ADocuments%2FBeepsheet",
+            )
+        }
+        settle()
+        compose.onNodeWithText(app.getString(R.string.autoexport_now)).performScrollTo()
+        settle()
+        compose.onRoot().captureRoboImage("$dir/settings_autoexport.png")
+        app.settings.update { it.copy(autoExport = false, autoExportFolder = null) }
         for (name in listOf("export", "duplicate")) {
             screen = name
             settle()

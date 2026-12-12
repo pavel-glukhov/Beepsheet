@@ -33,7 +33,11 @@ class Exporter(
     }
 
     suspend fun writeToUri(sheetId: Long, format: ExportFormat, uri: Uri) = withContext(Dispatchers.IO) {
-        val out = requireNotNull(context.contentResolver.openOutputStream(uri, "wt")) { "Cannot open file" }
+        // Some providers don't support "wt"; plain "w" truncates on most of them too.
+        val out = requireNotNull(
+            runCatching { context.contentResolver.openOutputStream(uri, "wt") }.getOrNull()
+                ?: context.contentResolver.openOutputStream(uri, "w"),
+        ) { "Cannot open file" }
         out.use {
             val buffered = it.buffered()
             write(sheetId, format, buffered)

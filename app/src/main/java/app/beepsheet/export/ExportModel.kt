@@ -40,9 +40,20 @@ object ExportModel {
     private val fileStamp = DateTimeFormatter.ofPattern("yyyy-MM-dd_HHmm", Locale.ROOT)
 
     /** <sheet>_<YYYY-MM-DD_hhmm>.<ext>, with characters illegal in file names replaced. */
-    fun fileName(sheetName: String, format: ExportFormat, now: Instant, zone: ZoneId): String {
-        val safe = sheetName.replace(Regex("[\\\\/:*?\"<>|\\p{Cntrl}]"), "_").trim().take(80)
-            .ifEmpty { "sheet" }
-        return "${safe}_${fileStamp.format(now.atZone(zone))}.${format.extension}"
+    fun fileName(sheetName: String, format: ExportFormat, now: Instant, zone: ZoneId): String =
+        "${safeName(sheetName)}_${fileStamp.format(now.atZone(zone))}.${format.extension}"
+
+    /** The sheet name with characters illegal in file names replaced. */
+    fun safeName(sheetName: String): String =
+        sheetName.replace(Regex("[\\\\/:*?\"<>|\\p{Cntrl}]"), "_").trim().take(80).ifEmpty { "sheet" }
+
+    /**
+     * Auto-export file name without a date, so each export overwrites the last one.
+     * Sheets whose names collide get their id appended, except the oldest one.
+     */
+    fun autoFileName(sheetId: Long, sheetName: String, others: Map<Long, String>, format: ExportFormat): String {
+        val safe = safeName(sheetName)
+        val clash = others.any { (id, name) -> id < sheetId && safeName(name).equals(safe, ignoreCase = true) }
+        return (if (clash) "${safe}_$sheetId" else safe) + "." + format.extension
     }
 }

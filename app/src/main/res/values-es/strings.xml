@@ -99,4 +99,27 @@
     </plurals>
     <string name="language_section">Idioma</string>
     <string name="language_system">Idioma del sistema</string>
+    <string name="count_mode">Modo conteo</string>
+    <string name="count_mode_desc">Escanear un código que ya está en la hoja suma 1 a su cantidad en lugar de avisar de un duplicado</string>
+    <string name="count_key_column">Columna del código</string>
+    <string name="count_qty_column">Columna de cantidad</string>
+    <string name="default_qty_column">Cant.</string>
+    <string name="error_count_columns">Elige una columna de código y otra columna numérica para la cantidad</string>
+    <string name="counted_plus">+1 · total %1$s</string>
+    <string name="counted_new">Fila nueva · 1</string>
+    <string name="counted_snackbar">Fila n.º %1$d: cantidad %2$s</string>
+    <string name="counted_new_snackbar">Fila nueva n.º %1$d</string>
+    <string name="count_badge">Conteo</string>
+    <string name="autoexport_section">Exportación automática</string>
+    <string name="autoexport_enable">Guardar las hojas en una carpeta automáticamente</string>
+    <string name="autoexport_desc">Tras cada cambio, la hoja se guarda en un único archivo. Elige una carpeta de Nextcloud, Drive o Syncthing para que llegue a tu servidor.</string>
+    <string name="autoexport_folder">Carpeta</string>
+    <string name="autoexport_choose">Elegir</string>
+    <string name="autoexport_not_chosen">Sin elegir</string>
+    <string name="autoexport_format">Formato</string>
+    <string name="format_both">Ambos</string>
+    <string name="autoexport_last">Última exportación: %1$s</string>
+    <string name="autoexport_never">Aún no se ha exportado nada</string>
+    <string name="autoexport_error">No hay acceso a la carpeta. Elígela de nuevo.</string>
+    <string name="autoexport_now">Exportar todo ahora</string>
 </resources>

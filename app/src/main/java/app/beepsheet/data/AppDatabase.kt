@@ -6,6 +6,8 @@ import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.room.TypeConverter
 import androidx.room.TypeConverters
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 
 class Converters {
     @TypeConverter
@@ -18,7 +20,7 @@ class Converters {
 
 @Database(
     entities = [SheetEntity::class, ColumnEntity::class, RowEntity::class, CellEntity::class],
-    version = 1,
+    version = 2,
     exportSchema = true,
 )
 @TypeConverters(Converters::class)
@@ -26,8 +28,18 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun dao(): SheetDao
 
     companion object {
+        /** v2 adds counting mode to sheets. Existing sheets keep their data and stay in normal mode. */
+        val MIGRATION_1_2 = object : Migration(1, 2) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE sheets ADD COLUMN countMode INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE sheets ADD COLUMN countKeyColumnId INTEGER")
+                db.execSQL("ALTER TABLE sheets ADD COLUMN countQtyColumnId INTEGER")
+            }
+        }
+
         fun create(context: Context): AppDatabase =
             Room.databaseBuilder(context, AppDatabase::class.java, "beepsheet.db")
+                .addMigrations(MIGRATION_1_2)
                 // WAL is the default; each row is committed immediately.
                 .build()
     }

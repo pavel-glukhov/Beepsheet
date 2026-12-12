@@ -104,4 +104,27 @@
     <string name="save_to_file_short">To file</string>
     <string name="language_section">Language</string>
     <string name="language_system">System default</string>
+    <string name="count_mode">Counting mode</string>
+    <string name="count_mode_desc">Scanning a code that is already in the sheet adds 1 to its quantity instead of warning about a duplicate</string>
+    <string name="count_key_column">Code column</string>
+    <string name="count_qty_column">Quantity column</string>
+    <string name="default_qty_column">Qty</string>
+    <string name="error_count_columns">Choose a code column and a different number column for the quantity</string>
+    <string name="counted_plus">+1 · total %1$s</string>
+    <string name="counted_new">New row · 1</string>
+    <string name="counted_snackbar">Row #%1$d: quantity %2$s</string>
+    <string name="counted_new_snackbar">New row #%1$d</string>
+    <string name="count_badge">Counting</string>
+    <string name="autoexport_section">Auto-export</string>
+    <string name="autoexport_enable">Save sheets to a folder automatically</string>
+    <string name="autoexport_desc">After every change each sheet is written to one file. Pick a Nextcloud, Drive or Syncthing folder to get it on your server.</string>
+    <string name="autoexport_folder">Folder</string>
+    <string name="autoexport_choose">Choose</string>
+    <string name="autoexport_not_chosen">Not chosen</string>
+    <string name="autoexport_format">Format</string>
+    <string name="format_both">Both</string>
+    <string name="autoexport_last">Last export: %1$s</string>
+    <string name="autoexport_never">Nothing exported yet</string>
+    <string name="autoexport_error">No access to the folder. Choose it again.</string>
+    <string name="autoexport_now">Export all now</string>
 </resources>

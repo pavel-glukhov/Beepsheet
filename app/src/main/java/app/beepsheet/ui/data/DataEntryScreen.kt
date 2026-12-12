@@ -114,7 +114,7 @@ private val FormLabelWidth = 112.dp
 fun DataEntryScreen(sheetId: Long, onBack: () -> Unit, onEditStructure: () -> Unit) {
     val context = LocalContext.current
     val app = context.app
-    val vm: DataEntryViewModel = viewModel(key = "data-$sheetId") { DataEntryViewModel(app.repository, sheetId) }
+    val vm: DataEntryViewModel = viewModel(key = "data-$sheetId") { DataEntryViewModel(app.repository, sheetId, app.autoExporter) }
     val state by vm.state.collectAsStateWithLifecycle()
     val settings by app.settings.state.collectAsStateWithLifecycle()
     val feedback = rememberFeedback()
@@ -142,6 +142,19 @@ fun DataEntryScreen(sheetId: Long, onBack: () -> Unit, onEditStructure: () -> Un
                     )
                     timer.cancel()
                     if (result == SnackbarResult.ActionPerformed) vm.undoDelete(e.row)
+                }
+                is DataEvent.Counted -> if (!vm.state.value.scannerOpen) scope.launch {
+                    snackbar.currentSnackbarData?.dismiss()
+                    val timer = launch { delay(5000); snackbar.currentSnackbarData?.dismiss() }
+                    val msg = if (e.before == null) context.getString(R.string.counted_new_snackbar, e.number)
+                    else context.getString(R.string.counted_snackbar, e.number, e.total)
+                    val result = snackbar.showSnackbar(
+                        message = msg,
+                        actionLabel = context.getString(R.string.undo),
+                        duration = SnackbarDuration.Indefinite,
+                    )
+                    timer.cancel()
+                    if (result == SnackbarResult.ActionPerformed) vm.undoCount(e)
                 }
             }
         }
@@ -196,6 +209,10 @@ fun DataEntryScreen(sheetId: Long, onBack: () -> Unit, onEditStructure: () -> Un
                 paused = state.duplicate != null,
                 onDetected = vm::onScanned,
                 onClose = vm::closeScanner,
+                status = if (state.countActive) state.countFeedback?.let { f ->
+                    if (f.isNew) stringResource(R.string.counted_new) else stringResource(R.string.counted_plus, f.total)
+                } ?: stringResource(R.string.count_badge) else null,
+                repeatBlockMs = if (state.countActive) 1000L else 2000L,
             )
         }
 

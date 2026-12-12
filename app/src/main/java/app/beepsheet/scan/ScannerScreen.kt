@@ -103,6 +103,8 @@ fun ScannerScreen(
     paused: Boolean,
     onDetected: (String) -> Unit,
     onClose: () -> Unit,
+    status: String? = null,
+    repeatBlockMs: Long = SAME_CODE_BLOCK_MS,
 ) {
     val context = LocalContext.current
     var hasPermission by remember {
@@ -118,7 +120,7 @@ fun ScannerScreen(
 
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         if (hasPermission) {
-            CameraScanner(prompt, step, total, formats, paused, onDetected, onClose)
+            CameraScanner(prompt, step, total, formats, paused, onDetected, onClose, status, repeatBlockMs)
         } else {
             Column(
                 Modifier.align(Alignment.Center).padding(32.dp),
@@ -152,6 +154,8 @@ private fun CameraScanner(
     paused: Boolean,
     onDetected: (String) -> Unit,
     onClose: () -> Unit,
+    status: String?,
+    repeatBlockMs: Long,
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -168,6 +172,7 @@ private fun CameraScanner(
 
     val currentOnDetected by rememberUpdatedState(onDetected)
     val pausedState = rememberUpdatedState(paused)
+    val repeatBlockState = rememberUpdatedState(repeatBlockMs)
 
     // Reader options are changed on the analysis thread so they never race with read().
     LaunchedEffect(formats) {
@@ -194,7 +199,7 @@ private fun CameraScanner(
         fun handle(text: String) {
             val now = SystemClock.elapsedRealtime()
             if (pausedState.value || now < blockedUntil) return
-            if (text == lastText && now - lastTextAt < SAME_CODE_BLOCK_MS) return // no double reads
+            if (text == lastText && now - lastTextAt < repeatBlockState.value) return // no double reads
             lastText = text
             lastTextAt = now
             blockedUntil = now + AFTER_ACCEPT_BLOCK_MS
@@ -332,6 +337,22 @@ private fun CameraScanner(
                             style = MaterialTheme.typography.labelMedium,
                         )
                     }
+                }
+            }
+            if (status != null) {
+                Surface(
+                    color = MaterialTheme.colorScheme.primary,
+                    shape = RoundedCornerShape(50),
+                    modifier = Modifier.align(Alignment.CenterHorizontally).padding(top = 6.dp),
+                ) {
+                    Text(
+                        status,
+                        color = MaterialTheme.colorScheme.onPrimary,
+                        style = MaterialTheme.typography.labelLarge,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
+                    )
                 }
             }
         }

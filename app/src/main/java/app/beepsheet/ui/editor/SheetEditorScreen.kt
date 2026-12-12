@@ -1,6 +1,14 @@
 package app.beepsheet.ui.editor
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.material.icons.filled.Exposure
+import androidx.compose.material3.Switch
+import androidx.compose.ui.semantics.Role
+import app.beepsheet.ui.common.RowDivider
+import app.beepsheet.ui.common.SectionCard
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
@@ -107,7 +115,9 @@ fun SheetEditorScreen(sheetId: Long?, copyFrom: Long?, onBack: () -> Unit, onSav
                 defaultColumn = context.getString(R.string.default_column_name),
                 newColumn = { context.getString(R.string.new_column_name, it) },
                 copyOf = { context.getString(R.string.copy_suffix, it) },
+                qtyColumn = context.getString(R.string.default_qty_column),
             ),
+            context.app.autoExporter,
         )
     }
     val state by vm.state.collectAsStateWithLifecycle()
@@ -177,6 +187,8 @@ fun SheetEditorScreen(sheetId: Long?, copyFrom: Long?, onBack: () -> Unit, onSav
                 Spacer(Modifier.size(8.dp))
                 FitText(stringResource(R.string.add_column), style = MaterialTheme.typography.labelLarge)
             }
+            Spacer(Modifier.height(18.dp))
+            CountModeCard(state, vm)
             Spacer(Modifier.height(32.dp))
         }
     }
@@ -372,4 +384,93 @@ fun typeIcon(type: ColumnType): ImageVector = when (type) {
     ColumnType.TEXT -> Icons.Filled.TextFields
     ColumnType.NUMBER -> Icons.Filled.Numbers
     ColumnType.DATETIME_AUTO -> Icons.Filled.Schedule
+}
+
+@Composable
+private fun CountModeCard(state: EditorState, vm: SheetEditorViewModel) {
+    SectionCard {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .toggleable(value = state.countMode, role = Role.Switch, onValueChange = vm::setCountMode)
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(Icons.Filled.Exposure, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.primary)
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(stringResource(R.string.count_mode), style = MaterialTheme.typography.bodyMedium)
+                Text(
+                    stringResource(R.string.count_mode_desc),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Spacer(Modifier.width(12.dp))
+            Switch(checked = state.countMode, onCheckedChange = null)
+        }
+        if (state.countMode) {
+            RowDivider()
+            ColumnPickerRow(
+                label = stringResource(R.string.count_key_column),
+                options = state.keyCandidates,
+                selected = state.countKeyKey,
+                onSelect = vm::setCountKey,
+            )
+            RowDivider()
+            ColumnPickerRow(
+                label = stringResource(R.string.count_qty_column),
+                options = state.qtyCandidates,
+                selected = state.countQtyKey,
+                onSelect = vm::setCountQty,
+            )
+            state.countError?.let {
+                Text(
+                    stringResource(it),
+                    color = MaterialTheme.colorScheme.error,
+                    style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier.padding(start = 14.dp, end = 14.dp, bottom = 10.dp),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ColumnPickerRow(label: String, options: List<EditableColumn>, selected: Long?, onSelect: (Long) -> Unit) {
+    var expanded by remember { mutableStateOf(false) }
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(start = 14.dp, end = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(label, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+        Box {
+            Surface(
+                onClick = { expanded = true },
+                shape = RoundedCornerShape(50),
+                color = MaterialTheme.colorScheme.secondaryContainer,
+                modifier = Modifier.height(32.dp).widthIn(max = 180.dp),
+            ) {
+                Row(Modifier.padding(start = 10.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    FitText(
+                        options.firstOrNull { it.key == selected }?.name?.ifBlank { "—" } ?: "—",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSecondaryContainer,
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
+                    Icon(Icons.Filled.ArrowDropDown, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSecondaryContainer)
+                }
+            }
+            DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }, shape = MaterialTheme.shapes.medium) {
+                options.forEach { c ->
+                    DropdownMenuItem(
+                        text = { Text(c.name.ifBlank { "—" }) },
+                        leadingIcon = { Icon(typeIcon(c.type), null, Modifier.size(18.dp)) },
+                        trailingIcon = if (c.key == selected) { { Icon(Icons.Filled.Check, null, Modifier.size(18.dp)) } } else null,
+                        onClick = { onSelect(c.key); expanded = false },
+                    )
+                }
+            }
+        }
+    }
 }

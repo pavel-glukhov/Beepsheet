@@ -12,7 +12,15 @@ data class SettingsState(
     val vibration: Boolean = true,
     /** Names of [app.beepsheet.scan.CodeFormat] entries the user turned off. */
     val disabledFormats: Set<String> = emptySet(),
-)
+    val autoExport: Boolean = false,
+    /** Tree URI of the folder chosen through the system picker. */
+    val autoExportFolder: String? = null,
+    val autoExportFormat: AutoExportFormat = AutoExportFormat.XLSX,
+) {
+    val autoExportReady get() = autoExport && autoExportFolder != null
+}
+
+enum class AutoExportFormat { CSV, XLSX, BOTH }
 
 class AppSettings(context: Context) {
     private val prefs = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
@@ -27,6 +35,9 @@ class AppSettings(context: Context) {
             .putBoolean("sound", next.sound)
             .putBoolean("vibration", next.vibration)
             .putStringSet("disabledFormats", next.disabledFormats)
+            .putBoolean("autoExport", next.autoExport)
+            .putString("autoExportFolder", next.autoExportFolder)
+            .putString("autoExportFormat", next.autoExportFormat.name)
             .apply()
         _state.value = next
     }
@@ -37,5 +48,9 @@ class AppSettings(context: Context) {
         sound = prefs.getBoolean("sound", true),
         vibration = prefs.getBoolean("vibration", true),
         disabledFormats = prefs.getStringSet("disabledFormats", emptySet())?.toSet() ?: emptySet(),
+        autoExport = prefs.getBoolean("autoExport", false),
+        autoExportFolder = prefs.getString("autoExportFolder", null),
+        autoExportFormat = runCatching { AutoExportFormat.valueOf(prefs.getString("autoExportFormat", null)!!) }
+            .getOrDefault(AutoExportFormat.XLSX),
     )
 }
