@@ -13,6 +13,7 @@ data class ColumnDraft(
     val scannable: Boolean,
     val unique: Boolean,
     val pinned: Boolean = false,
+    val options: List<String> = emptyList(),
 )
 
 /** Counting mode settings as chosen in the builder; columns are given by their index in the draft list. */
@@ -56,8 +57,9 @@ class SheetRepository(private val db: AppDatabase, private val clock: () -> Long
                     name = d.name.trim(),
                     type = d.type,
                     scannable = d.scannable && d.type.canScan,
-                    unique = d.unique,
+                    unique = d.unique && d.type.canBeUnique,
                     pinned = d.pinned,
+                    options = if (d.type == ColumnType.LIST) ColumnEntity.joinOptions(d.options) else "",
                 )
                 if (d.id == null) dao.insertColumn(entity) else { dao.updateColumn(entity); d.id }
             }
@@ -73,6 +75,9 @@ class SheetRepository(private val db: AppDatabase, private val clock: () -> Long
         }
 
     suspend fun deleteSheet(id: Long) = dao.deleteSheet(id)
+
+    /** Pins or unpins a field right from the data form. */
+    suspend fun setPinned(columnId: Long, pinned: Boolean) = dao.setPinned(columnId, pinned)
 
     /** All rows of a sheet in creation order. */
     suspend fun loadRows(sheetId: Long): List<RowData> = withContext(Dispatchers.IO) {

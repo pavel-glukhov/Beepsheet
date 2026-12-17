@@ -16,6 +16,8 @@ data class SettingsState(
     /** Tree URI of the folder chosen through the system picker. */
     val autoExportFolder: String? = null,
     val autoExportFormat: AutoExportFormat = AutoExportFormat.XLSX,
+    /** Several codes in view: let the user tap one (true) or take the one nearest the centre. */
+    val chooseAmongMany: Boolean = true,
 ) {
     val autoExportReady get() = autoExport && autoExportFolder != null
 }
@@ -38,6 +40,7 @@ class AppSettings(context: Context) {
             .putBoolean("autoExport", next.autoExport)
             .putString("autoExportFolder", next.autoExportFolder)
             .putString("autoExportFormat", next.autoExportFormat.name)
+            .putBoolean("chooseAmongMany", next.chooseAmongMany)
             .apply()
         _state.value = next
     }
@@ -52,5 +55,6 @@ class AppSettings(context: Context) {
         autoExportFolder = prefs.getString("autoExportFolder", null),
         autoExportFormat = runCatching { AutoExportFormat.valueOf(prefs.getString("autoExportFormat", null)!!) }
             .getOrDefault(AutoExportFormat.XLSX),
+        chooseAmongMany = prefs.getBoolean("chooseAmongMany", true),
     )
 }

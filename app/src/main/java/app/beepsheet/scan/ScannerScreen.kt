@@ -3,12 +3,15 @@ package app.beepsheet.scan
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.Matrix
 import android.net.Uri
 import android.os.SystemClock
 import android.provider.Settings
 import android.util.Size
+import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.camera.core.Camera
 import androidx.camera.core.CameraSelector
@@ -41,13 +44,16 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.FlashOff
 import androidx.compose.material.icons.filled.FlashOn
+import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.ZoomIn
 import androidx.compose.material.icons.filled.ZoomOut
 import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -59,6 +65,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -82,17 +89,38 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import app.beepsheet.R
+import app.beepsheet.ui.common.FitText
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import zxingcpp.BarcodeReader
 import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicReference
 import kotlin.math.hypot
 
 private const val SAME_CODE_BLOCK_MS = 2000L
 private const val AFTER_ACCEPT_BLOCK_MS = 1000L
+/** After a choice (or cancel) the same group of codes does not open the chooser again for this long. */
+private const val SAME_GROUP_BLOCK_MS = 2000L
+/** A lone code that was just seen with others is not taken on its own: it may be the wrong one. */
+private const val GROUP_MEMORY_MS = 1000L
+
+/** Accept/repeat bookkeeping shared by the camera and the gallery. Main thread only. */
+private class ScanGate {
+    var lastText: String? = null
+    var lastTextAt = 0L
+    var blockedUntil = 0L
+    var lastGroup: Set<String> = emptySet()
+    var lastGroupAt = 0L
+}
 
 /**
  * Full-screen camera scanner. [prompt] names the field waiting for a code.
  * While [paused] (e.g. a duplicate dialog is shown) detections are ignored.
+ * With [chooseAmongMany], several codes in view freeze the frame and the user taps the right one;
+ * otherwise the code nearest the centre is taken.
  */
 @Composable
 fun ScannerScreen(
@@ -105,8 +133,10 @@ fun ScannerScreen(
     onClose: () -> Unit,
     status: String? = null,
     repeatBlockMs: Long = SAME_CODE_BLOCK_MS,
+    chooseAmongMany: Boolean = true,
 ) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     var hasPermission by remember {
         mutableStateOf(ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED)
     }
@@ -116,11 +146,94 @@ fun ScannerScreen(
         askedOnce = true
     }
     LaunchedEffect(Unit) { if (!hasPermission) launcher.launch(Manifest.permission.CAMERA) }
-    BackHandler(onBack = onClose)
+
+    val gate = remember { ScanGate() }
+    var choice by remember { mutableStateOf<CodeChoice?>(null) }
+    var shownValue by remember { mutableStateOf<String?>(null) }
+    var shownTick by remember { mutableIntStateOf(0) }
+    var galleryBusy by remember { mutableStateOf(false) }
+    val currentOnDetected by rememberUpdatedState(onDetected)
+    val pausedState = rememberUpdatedState(paused)
+    val repeatBlockState = rememberUpdatedState(repeatBlockMs)
+    val chooseState = rememberUpdatedState(chooseAmongMany)
+    // Read by the analysis thread: whether to look for groups, and whether a chooser could open now.
+    val groupMode = remember { AtomicBoolean(true) }
+    val groupIdle = remember { AtomicBoolean(true) }
+    val groupBlocked = remember { AtomicReference<Pair<Set<String>, Long>>(emptySet<String>() to 0L) }
+    groupMode.set(chooseAmongMany)
+    groupIdle.set(choice == null && !paused)
+
+    /** Passes a code on; [force] skips the repeat protection (the user picked it explicitly). */
+    fun deliver(text: String, force: Boolean = false) {
+        val now = SystemClock.elapsedRealtime()
+        if (pausedState.value || choice != null) return
+        if (!force) {
+            if (now < gate.blockedUntil) return
+            if (text == gate.lastText && now - gate.lastTextAt < repeatBlockState.value) return // no double reads
+            if (text in gate.lastGroup && now - gate.lastGroupAt < GROUP_MEMORY_MS && chooseState.value) return
+        }
+        gate.lastText = text
+        gate.lastTextAt = now
+        gate.blockedUntil = now + AFTER_ACCEPT_BLOCK_MS
+        shownValue = text
+        shownTick++
+        currentOnDetected(text)
+    }
+
+    fun offerGroup(found: CodeChoice) {
+        val now = SystemClock.elapsedRealtime()
+        val group = found.codes.map { it.text }.toSet()
+        gate.lastGroup = group
+        gate.lastGroupAt = now
+        if (pausedState.value || choice != null || now < gate.blockedUntil) return
+        val (blockedSet, until) = groupBlocked.get()
+        if (blockedSet == group && now < until) return
+        choice = found
+    }
+
+    fun closeChoice(picked: String?) {
+        val c = choice ?: return
+        groupBlocked.set(c.codes.map { it.text }.toSet() to SystemClock.elapsedRealtime() + SAME_GROUP_BLOCK_MS)
+        choice = null
+        if (picked != null) deliver(picked, force = true)
+    }
+
+    val gallery = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            galleryBusy = true
+            val found = withContext(Dispatchers.Default) { runCatching { GalleryReader.read(context, uri, formats) }.getOrNull() }
+            galleryBusy = false
+            when {
+                found == null -> Toast.makeText(context, R.string.gallery_failed, Toast.LENGTH_SHORT).show()
+                found.codes.isEmpty() -> Toast.makeText(context, R.string.gallery_no_code, Toast.LENGTH_LONG).show()
+                found.codes.size == 1 -> deliver(found.codes.first().text, force = true)
+                else -> if (!pausedState.value) choice = found
+            }
+        }
+    }
+    val openGallery = { gallery.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
+
+    LaunchedEffect(shownTick) {
+        if (shownValue != null) {
+            delay(AFTER_ACCEPT_BLOCK_MS)
+            shownValue = null
+        }
+    }
+
+    BackHandler { if (choice != null) closeChoice(null) else onClose() }
 
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         if (hasPermission) {
-            CameraScanner(prompt, step, total, formats, paused, onDetected, onClose, status, repeatBlockMs)
+            CameraScanner(
+                prompt, step, total, formats, onClose, status, shownValue, openGallery,
+                onSingle = { deliver(it) },
+                onGroup = { offerGroup(it) },
+                onGroupSeen = { gate.lastGroup = it; gate.lastGroupAt = SystemClock.elapsedRealtime() },
+                groupMode = groupMode,
+                groupIdle = groupIdle,
+                groupBlocked = groupBlocked,
+            )
         } else {
             Column(
                 Modifier.align(Alignment.Center).padding(32.dp),
@@ -129,18 +242,31 @@ fun ScannerScreen(
             ) {
                 Text(stringResource(R.string.camera_permission_needed), color = Color.White, textAlign = TextAlign.Center)
                 if (!askedOnce) {
-                    Button(onClick = { launcher.launch(Manifest.permission.CAMERA) }) { app.beepsheet.ui.common.FitText(stringResource(R.string.grant)) }
+                    Button(onClick = { launcher.launch(Manifest.permission.CAMERA) }) { FitText(stringResource(R.string.grant)) }
                 } else {
                     Button(onClick = {
                         context.startActivity(
                             Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null))
                         )
-                    }) { app.beepsheet.ui.common.FitText(stringResource(R.string.open_settings)) }
+                    }) { FitText(stringResource(R.string.open_settings)) }
+                }
+                OutlinedButton(onClick = openGallery) {
+                    Icon(Icons.Filled.PhotoLibrary, null, Modifier.size(18.dp), tint = Color.White)
+                    Spacer(Modifier.size(8.dp))
+                    FitText(stringResource(R.string.scan_from_gallery), color = Color.White)
                 }
             }
             IconButton(onClick = onClose, modifier = Modifier.safeDrawingPadding().padding(8.dp)) {
                 Icon(Icons.Filled.Close, stringResource(R.string.close), tint = Color.White)
             }
+        }
+        if (galleryBusy) {
+            Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.5f)), contentAlignment = Alignment.Center) {
+                CircularProgressIndicator()
+            }
+        }
+        choice?.let { c ->
+            CodeChooser(c, prompt, onPick = { closeChoice(it) }, onCancel = { closeChoice(null) })
         }
     }
 }
@@ -151,11 +277,16 @@ private fun CameraScanner(
     step: Int,
     total: Int,
     formats: Set<BarcodeReader.Format>,
-    paused: Boolean,
-    onDetected: (String) -> Unit,
     onClose: () -> Unit,
     status: String?,
-    repeatBlockMs: Long,
+    shownValue: String?,
+    onGallery: () -> Unit,
+    onSingle: (String) -> Unit,
+    onGroup: (CodeChoice) -> Unit,
+    onGroupSeen: (Set<String>) -> Unit,
+    groupMode: AtomicBoolean,
+    groupIdle: AtomicBoolean,
+    groupBlocked: AtomicReference<Pair<Set<String>, Long>>,
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -167,46 +298,19 @@ private fun CameraScanner(
     var camera by remember { mutableStateOf<Camera?>(null) }
     var torchOn by remember { mutableStateOf(false) }
     var zoom by remember { mutableFloatStateOf(0f) }
-    var shownValue by remember { mutableStateOf<String?>(null) }
-    var shownTick by remember { mutableIntStateOf(0) }
-
-    val currentOnDetected by rememberUpdatedState(onDetected)
-    val pausedState = rememberUpdatedState(paused)
-    val repeatBlockState = rememberUpdatedState(repeatBlockMs)
+    val currentOnSingle by rememberUpdatedState(onSingle)
+    val currentOnGroup by rememberUpdatedState(onGroup)
+    val currentOnGroupSeen by rememberUpdatedState(onGroupSeen)
 
     // Reader options are changed on the analysis thread so they never race with read().
     LaunchedEffect(formats) {
-        analysisExecutor.execute {
-            reader.options = BarcodeReader.Options().apply {
-                this.formats = formats
-                tryHarder = true
-                tryRotate = true
-                tryInvert = true
-                tryDownscale = true
-                maxNumberOfSymbols = 8
-            }
-        }
+        analysisExecutor.execute { reader.options = readerOptions(formats) }
     }
 
     DisposableEffect(lifecycleOwner) {
         val mainExecutor = ContextCompat.getMainExecutor(context)
         val providerFuture = ProcessCameraProvider.getInstance(context)
         var provider: ProcessCameraProvider? = null
-        var lastText: String? = null
-        var lastTextAt = 0L
-        var blockedUntil = 0L
-
-        fun handle(text: String) {
-            val now = SystemClock.elapsedRealtime()
-            if (pausedState.value || now < blockedUntil) return
-            if (text == lastText && now - lastTextAt < repeatBlockState.value) return // no double reads
-            lastText = text
-            lastTextAt = now
-            blockedUntil = now + AFTER_ACCEPT_BLOCK_MS
-            shownValue = text
-            shownTick++
-            currentOnDetected(text)
-        }
 
         providerFuture.addListener({
             val p = providerFuture.get()
@@ -223,27 +327,45 @@ private fun CameraScanner(
                 .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
                 .build()
             analysis.setAnalyzer(analysisExecutor) { image ->
-                val cx = image.width / 2.0
-                val cy = image.height / 2.0
-                val results = try {
-                    reader.read(image)
-                } catch (_: Exception) {
-                    emptyList()
+                try {
+                    val results = try {
+                        reader.read(image)
+                    } catch (_: Exception) {
+                        emptyList()
+                    }
+                    val codes = FoundCode.distinct(results)
+                    if (codes.isEmpty()) return@setAnalyzer
+                    if (codes.size > 1 && groupMode.get()) {
+                        val group = codes.map { it.text }.toSet()
+                        val (blockedSet, until) = groupBlocked.get()
+                        val fresh = !(blockedSet == group && SystemClock.elapsedRealtime() < until)
+                        // Never guess between several codes: either offer the chooser or wait.
+                        if (!fresh || !groupIdle.get()) {
+                            mainExecutor.execute { currentOnGroupSeen(group) }
+                            return@setAnalyzer
+                        }
+                        // Several codes: freeze this frame (upright, as the reader saw it) for the chooser.
+                        val frame = runCatching {
+                            val raw = image.toBitmap()
+                            val rotation = image.imageInfo.rotationDegrees
+                            if (rotation == 0) raw
+                            else android.graphics.Bitmap.createBitmap(
+                                raw, 0, 0, raw.width, raw.height, Matrix().apply { postRotate(rotation.toFloat()) }, true,
+                            )
+                        }.getOrNull()
+                        if (frame != null) {
+                            val found = CodeChoice(frame, codes)
+                            mainExecutor.execute { currentOnGroup(found) }
+                        }
+                        return@setAnalyzer
+                    }
+                    // One code, or the chooser is off: take the one nearest the centre of the aim frame.
+                    val w = if (image.imageInfo.rotationDegrees % 180 == 0) image.width else image.height
+                    val h = if (image.imageInfo.rotationDegrees % 180 == 0) image.height else image.width
+                    val best = codes.minBy { hypot(it.center.x - w / 2.0, it.center.y - h / 2.0) }
+                    mainExecutor.execute { currentOnSingle(best.text) }
                 } finally {
                     image.close()
-                }
-                // Several codes in view: take the one nearest the centre of the aim frame.
-                val best = results
-                    .filter { it.text.isNullOrEmpty().not() }
-                    .minByOrNull {
-                        val pos = it.position
-                        val x = (pos.topLeft.x + pos.topRight.x + pos.bottomRight.x + pos.bottomLeft.x) / 4.0
-                        val y = (pos.topLeft.y + pos.topRight.y + pos.bottomRight.y + pos.bottomLeft.y) / 4.0
-                        hypot(x - cx, y - cy)
-                    }
-                if (best != null) {
-                    val text = best.text!!
-                    mainExecutor.execute { handle(text) }
                 }
             }
             try {
@@ -260,13 +382,6 @@ private fun CameraScanner(
         }
     }
     DisposableEffect(Unit) { onDispose { analysisExecutor.shutdown() } }
-
-    LaunchedEffect(shownTick) {
-        if (shownValue != null) {
-            delay(AFTER_ACCEPT_BLOCK_MS)
-            shownValue = null
-        }
-    }
 
     Box(Modifier.fillMaxSize()) {
         AndroidView(factory = { previewView }, modifier = Modifier.fillMaxSize())
@@ -303,6 +418,9 @@ private fun CameraScanner(
                     Icon(Icons.Filled.Close, stringResource(R.string.close))
                 }
                 Spacer(Modifier.weight(1f))
+                IconButton(onClick = onGallery, colors = IconButtonDefaults.iconButtonColors(contentColor = Color.White)) {
+                    Icon(Icons.Filled.PhotoLibrary, stringResource(R.string.scan_from_gallery))
+                }
                 if (camera?.cameraInfo?.hasFlashUnit() == true) {
                     IconButton(
                         onClick = {
@@ -315,30 +433,7 @@ private fun CameraScanner(
                     }
                 }
             }
-            Surface(
-                color = Color.Black.copy(alpha = 0.6f),
-                shape = RoundedCornerShape(50),
-                modifier = Modifier.align(Alignment.CenterHorizontally).padding(top = 4.dp),
-            ) {
-                Row(Modifier.padding(start = 14.dp, end = 14.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        stringResource(R.string.scan_for, prompt),
-                        color = Color.White,
-                        style = MaterialTheme.typography.titleMedium,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = false),
-                    )
-                    if (total > 1) {
-                        Spacer(Modifier.size(10.dp))
-                        Text(
-                            stringResource(R.string.scan_step, step, total),
-                            color = Color.White.copy(alpha = 0.7f),
-                            style = MaterialTheme.typography.labelMedium,
-                        )
-                    }
-                }
-            }
+            PromptPill(prompt, step, total, Modifier.align(Alignment.CenterHorizontally).padding(top = 4.dp))
             if (status != null) {
                 Surface(
                     color = MaterialTheme.colorScheme.primary,
@@ -396,6 +491,40 @@ private fun CameraScanner(
             }
         }
     }
+}
+
+/** "Scan for: <field>" with the "2 of 3" step. */
+@Composable
+internal fun PromptPill(prompt: String, step: Int, total: Int, modifier: Modifier = Modifier) {
+    Surface(color = Color.Black.copy(alpha = 0.6f), shape = RoundedCornerShape(50), modifier = modifier) {
+        Row(Modifier.padding(start = 14.dp, end = 14.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                stringResource(R.string.scan_for, prompt),
+                color = Color.White,
+                style = MaterialTheme.typography.titleMedium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f, fill = false),
+            )
+            if (total > 1) {
+                Spacer(Modifier.size(10.dp))
+                Text(
+                    stringResource(R.string.scan_step, step, total),
+                    color = Color.White.copy(alpha = 0.7f),
+                    style = MaterialTheme.typography.labelMedium,
+                )
+            }
+        }
+    }
+}
+
+internal fun readerOptions(formats: Set<BarcodeReader.Format>, max: Int = 8) = BarcodeReader.Options().apply {
+    this.formats = formats
+    tryHarder = true
+    tryRotate = true
+    tryInvert = true
+    tryDownscale = true
+    maxNumberOfSymbols = max
 }
 
 /** Darkened surroundings, a clear window with corner brackets and a moving scan line. */

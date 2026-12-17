@@ -5,6 +5,13 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material.icons.filled.Exposure
+import androidx.compose.material.icons.filled.CalendarMonth
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.ToggleOn
+import androidx.compose.material.icons.automirrored.filled.List
+import androidx.compose.material.icons.outlined.PushPin
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.material3.Switch
 import androidx.compose.ui.semantics.Role
 import app.beepsheet.ui.common.RowDivider
@@ -100,7 +107,10 @@ fun typeLabel(type: ColumnType): String = stringResource(
     when (type) {
         ColumnType.TEXT -> R.string.type_text
         ColumnType.NUMBER -> R.string.type_number
+        ColumnType.DATE -> R.string.type_date
         ColumnType.DATETIME_AUTO -> R.string.type_datetime_auto
+        ColumnType.BOOLEAN -> R.string.type_boolean
+        ColumnType.LIST -> R.string.type_list
     }
 )
 
@@ -291,7 +301,7 @@ private fun ColumnCard(
                     value = column.name,
                     onValueChange = { v -> onUpdate { it.copy(name = v) } },
                     placeholder = stringResource(R.string.column_name),
-                    error = error?.let { stringResource(it) },
+                    error = error?.takeIf { it != R.string.error_list_options }?.let { stringResource(it) },
                     keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
                     modifier = Modifier.weight(1f),
                 )
@@ -318,8 +328,22 @@ private fun ColumnCard(
                     text = stringResource(R.string.flag_unique),
                     icon = Icons.Filled.Fingerprint,
                     selected = column.unique,
-                    enabled = column.type != ColumnType.DATETIME_AUTO,
+                    enabled = column.type.canBeUnique,
                 ) { onUpdate { it.copy(unique = !it.unique) } }
+                FlagChip(
+                    text = stringResource(R.string.flag_pinned),
+                    icon = Icons.Outlined.PushPin,
+                    selected = column.pinned,
+                    enabled = column.type != ColumnType.DATETIME_AUTO,
+                ) { onUpdate { it.copy(pinned = !it.pinned) } }
+            }
+            if (column.type == ColumnType.LIST) {
+                ListOptionsEditor(
+                    options = column.options,
+                    error = error == R.string.error_list_options,
+                    onAdd = { text -> onUpdate { it.withOptionsAdded(text) } },
+                    onRemove = { o -> onUpdate { it.copy(options = it.options - o) } },
+                )
             }
         }
     }
@@ -368,7 +392,7 @@ private fun TypeSelector(type: ColumnType, onSelect: (ColumnType) -> Unit) {
             }
         }
         DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }, shape = MaterialTheme.shapes.medium) {
-            ColumnType.MVP.forEach { t ->
+            ColumnType.ALL.forEach { t ->
                 DropdownMenuItem(
                     text = { Text(typeLabel(t)) },
                     leadingIcon = { Icon(typeIcon(t), null, Modifier.size(18.dp)) },
@@ -383,7 +407,10 @@ private fun TypeSelector(type: ColumnType, onSelect: (ColumnType) -> Unit) {
 fun typeIcon(type: ColumnType): ImageVector = when (type) {
     ColumnType.TEXT -> Icons.Filled.TextFields
     ColumnType.NUMBER -> Icons.Filled.Numbers
+    ColumnType.DATE -> Icons.Filled.CalendarMonth
     ColumnType.DATETIME_AUTO -> Icons.Filled.Schedule
+    ColumnType.BOOLEAN -> Icons.Filled.ToggleOn
+    ColumnType.LIST -> Icons.AutoMirrored.Filled.List
 }
 
 @Composable
@@ -470,6 +497,63 @@ private fun ColumnPickerRow(label: String, options: List<EditableColumn>, select
                         onClick = { onSelect(c.key); expanded = false },
                     )
                 }
+            }
+        }
+    }
+}
+
+/** Options of a LIST column: removable chips plus a field to add more. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ListOptionsEditor(options: List<String>, error: Boolean, onAdd: (String) -> Unit, onRemove: (String) -> Unit) {
+    var draft by remember { mutableStateOf("") }
+    fun commit() {
+        if (draft.isNotBlank()) onAdd(draft)
+        draft = ""
+    }
+    Column(Modifier.padding(start = 12.dp, end = 12.dp, top = 10.dp)) {
+        Text(
+            stringResource(R.string.list_options),
+            style = MaterialTheme.typography.labelMedium,
+            color = if (error) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        if (options.isNotEmpty()) {
+            FlowRow(
+                Modifier.padding(top = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                options.forEach { o ->
+                    Surface(
+                        shape = RoundedCornerShape(50),
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        modifier = Modifier.height(32.dp),
+                    ) {
+                        Row(Modifier.padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text(o, style = MaterialTheme.typography.labelLarge, maxLines = 1, modifier = Modifier.widthIn(max = 200.dp))
+                            IconButton(onClick = { onRemove(o) }, modifier = Modifier.size(32.dp)) {
+                                Icon(Icons.Filled.Close, stringResource(R.string.remove_option, o), Modifier.size(16.dp))
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            CompactField(
+                value = draft,
+                onValueChange = { v ->
+                    // A pasted list or Enter adds the options right away.
+                    if (v.contains('\n')) { onAdd(v); draft = "" } else draft = v
+                },
+                placeholder = stringResource(R.string.list_option_add),
+                error = if (error && options.isEmpty()) stringResource(R.string.error_list_options) else null,
+                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
+                keyboardActions = KeyboardActions(onDone = { commit() }),
+                modifier = Modifier.weight(1f),
+            )
+            IconButton(onClick = { commit() }, enabled = draft.isNotBlank()) {
+                Icon(Icons.Filled.Add, stringResource(R.string.list_option_add))
             }
         }
     }

@@ -49,6 +49,9 @@ interface SheetDao {
     @Update
     suspend fun updateColumn(column: ColumnEntity)
 
+    @Query("UPDATE columns SET pinned = :pinned WHERE id = :id")
+    suspend fun setPinned(id: Long, pinned: Boolean)
+
     @Query("DELETE FROM columns WHERE id IN (:ids)")
     suspend fun deleteColumns(ids: List<Long>)
 

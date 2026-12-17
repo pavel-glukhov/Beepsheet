@@ -6,14 +6,26 @@ import androidx.room.ForeignKey
 import androidx.room.Index
 import androidx.room.PrimaryKey
 
-/** Column types. MVP ships TEXT, NUMBER and DATETIME_AUTO; DATE, BOOLEAN and LIST come in 1.1. */
+/**
+ * Column types and how their values are stored as text:
+ * DATE as ISO "yyyy-MM-dd", BOOLEAN as "1"/"0", LIST as the chosen option, DATETIME_AUTO as epoch millis.
+ */
 enum class ColumnType(val canScan: Boolean) {
     TEXT(true),
     NUMBER(true),
-    DATETIME_AUTO(false);
+    DATE(false),
+    DATETIME_AUTO(false),
+    BOOLEAN(false),
+    LIST(false);
+
+    /** Whether the unique flag makes sense for this type. */
+    val canBeUnique get() = this != DATETIME_AUTO && this != BOOLEAN
 
     companion object {
-        val MVP = listOf(TEXT, NUMBER, DATETIME_AUTO)
+        /** Order in the type picker. */
+        val ALL = listOf(TEXT, NUMBER, DATE, DATETIME_AUTO, BOOLEAN, LIST)
+        const val YES = "1"
+        const val NO = "0"
     }
 }
 
@@ -45,10 +57,18 @@ data class ColumnEntity(
     val type: ColumnType,
     val scannable: Boolean,
     @ColumnInfo(name = "isUnique") val unique: Boolean,
+    /** The form keeps a pinned field's value after saving a row. */
     val pinned: Boolean = false,
-    /** List options for the LIST type (1.1), newline-separated. */
+    /** Options of a LIST column, newline-separated. */
     val options: String = "",
-)
+) {
+    val optionList: List<String> get() = splitOptions(options)
+
+    companion object {
+        fun splitOptions(raw: String): List<String> = raw.split('\n').map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+        fun joinOptions(list: List<String>): String = list.map { it.trim() }.filter { it.isNotEmpty() }.distinct().joinToString("\n")
+    }
+}
 
 /** Table is named data_rows because ROWS is an SQL keyword. */
 @Entity(

@@ -41,6 +41,26 @@ import androidx.compose.material.icons.filled.FileUpload
 import androidx.compose.material.icons.filled.Fingerprint
 import androidx.compose.material.icons.filled.QrCodeScanner
 import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material.icons.filled.CalendarMonth
+import androidx.compose.material.icons.filled.PushPin
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.SearchOff
+import androidx.compose.material.icons.outlined.PushPin
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.material3.DatePicker
+import androidx.compose.material3.DatePickerDialog
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberDatePickerState
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import app.beepsheet.ui.common.CellText
+import app.beepsheet.ui.common.CompactField
 import androidx.compose.material.icons.outlined.TableRows
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -114,7 +134,8 @@ private val FormLabelWidth = 112.dp
 fun DataEntryScreen(sheetId: Long, onBack: () -> Unit, onEditStructure: () -> Unit) {
     val context = LocalContext.current
     val app = context.app
-    val vm: DataEntryViewModel = viewModel(key = "data-$sheetId") { DataEntryViewModel(app.repository, sheetId, app.autoExporter) }
+    val cellText = remember(context) { CellText(context.getString(R.string.yes), context.getString(R.string.no)) }
+    val vm: DataEntryViewModel = viewModel(key = "data-$sheetId") { DataEntryViewModel(app.repository, sheetId, app.autoExporter, cellText) }
     val state by vm.state.collectAsStateWithLifecycle()
     val settings by app.settings.state.collectAsStateWithLifecycle()
     val feedback = rememberFeedback()
@@ -169,9 +190,10 @@ fun DataEntryScreen(sheetId: Long, onBack: () -> Unit, onEditStructure: () -> Un
                         Column {
                             Text(state.sheetName, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             Text(
-                                pluralStringResource(R.plurals.rows_count, state.totalRows, state.totalRows),
+                                if (state.filter.active) stringResource(R.string.rows_found, state.displayed.size, state.totalRows)
+                                else pluralStringResource(R.plurals.rows_count, state.totalRows, state.totalRows),
                                 style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                color = if (state.filter.active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
                     },
@@ -179,6 +201,14 @@ fun DataEntryScreen(sheetId: Long, onBack: () -> Unit, onEditStructure: () -> Un
                         IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.back)) }
                     },
                     actions = {
+                        IconButton(onClick = { if (state.searchOpen) vm.closeSearch() else vm.openSearch() }) {
+                            Icon(
+                                if (state.searchOpen) Icons.Filled.SearchOff else Icons.Filled.Search,
+                                stringResource(if (state.searchOpen) R.string.search_close else R.string.search),
+                                Modifier.size(22.dp),
+                                tint = if (state.filter.active) MaterialTheme.colorScheme.primary else LocalContentColor.current,
+                            )
+                        }
                         IconButton(onClick = onEditStructure) {
                             Icon(Icons.Filled.Edit, stringResource(R.string.action_edit_structure), Modifier.size(20.dp))
                         }
@@ -192,11 +222,14 @@ fun DataEntryScreen(sheetId: Long, onBack: () -> Unit, onEditStructure: () -> Un
             snackbarHost = { SnackbarHost(snackbar) },
         ) { padding ->
             if (state.loading) return@Scaffold
-            SplitLayout(
-                modifier = Modifier.fillMaxSize().padding(padding).imePadding(),
-                top = { EntryForm(state, vm) },
-                bottom = { RowsTable(state, vm) },
-            )
+            Column(Modifier.fillMaxSize().padding(padding).imePadding()) {
+                if (state.searchOpen) SearchBar(state, vm)
+                SplitLayout(
+                    modifier = Modifier.fillMaxWidth().weight(1f),
+                    top = { EntryForm(state, vm) },
+                    bottom = { RowsTable(state, vm, cellText) },
+                )
+            }
         }
 
         if (state.scannerOpen) {
@@ -213,6 +246,7 @@ fun DataEntryScreen(sheetId: Long, onBack: () -> Unit, onEditStructure: () -> Un
                     if (f.isNew) stringResource(R.string.counted_new) else stringResource(R.string.counted_plus, f.total)
                 } ?: stringResource(R.string.count_badge) else null,
                 repeatBlockMs = if (state.countActive) 1000L else 2000L,
+                chooseAmongMany = settings.chooseAmongMany,
             )
         }
 
@@ -221,7 +255,7 @@ fun DataEntryScreen(sheetId: Long, onBack: () -> Unit, onEditStructure: () -> Un
         }
     }
 
-    if (exportOpen) ExportDialog(sheetId, state.sheetName) { exportOpen = false }
+    if (exportOpen) ExportDialog(sheetId, state.sheetName, state.filteredIds, state.totalRows) { exportOpen = false }
 }
 
 @Composable
@@ -282,6 +316,10 @@ private fun SplitLayout(modifier: Modifier, top: @Composable () -> Unit, bottom:
 
 @Composable
 private fun EntryForm(state: DataUiState, vm: DataEntryViewModel) {
+    var dateFor by remember { mutableStateOf<ColumnEntity?>(null) }
+    dateFor?.let { col ->
+        DateFieldDialog(state.form[col.id].orEmpty(), { vm.setValue(col.id, it) }, { dateFor = null })
+    }
     Column(
         Modifier
             .fillMaxWidth()
@@ -309,7 +347,7 @@ private fun EntryForm(state: DataUiState, vm: DataEntryViewModel) {
         SectionCard {
             state.columns.forEachIndexed { i, col ->
                 if (i > 0) RowDivider()
-                FormRow(col, state, vm)
+                FormRow(col, state, vm) { dateFor = it }
             }
         }
         state.formError?.let {
@@ -342,10 +380,12 @@ private fun EntryForm(state: DataUiState, vm: DataEntryViewModel) {
     }
 }
 
-/** One field: caption on the left, input on the right, scan button at the end. */
+/** One field: caption on the left, input on the right, pin and scan buttons at the end. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun FormRow(col: ColumnEntity, state: DataUiState, vm: DataEntryViewModel) {
+private fun FormRow(col: ColumnEntity, state: DataUiState, vm: DataEntryViewModel, onPickDate: (ColumnEntity) -> Unit) {
     val error = state.fieldErrors[col.id]
+    val value = state.form[col.id].orEmpty()
     Column(Modifier.fillMaxWidth()) {
         Row(
             Modifier.fillMaxWidth().heightIn(min = 46.dp).padding(start = 14.dp, end = 4.dp),
@@ -368,18 +408,62 @@ private fun FormRow(col: ColumnEntity, state: DataUiState, vm: DataEntryViewMode
                     )
                 }
             }
-            if (col.type == ColumnType.DATETIME_AUTO) {
-                val existing = state.form[col.id]?.toLongOrNull()
-                FitText(
-                    existing?.let { UiFormat.dateTimeSeconds(it) } ?: stringResource(R.string.auto_value),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.outline,
-                    modifier = Modifier.weight(1f).padding(end = 10.dp),
+            when (col.type) {
+                ColumnType.DATETIME_AUTO -> {
+                    val existing = value.toLongOrNull()
+                    FitText(
+                        existing?.let { UiFormat.dateTimeSeconds(it) } ?: stringResource(R.string.auto_value),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.outline,
+                        modifier = Modifier.weight(1f).padding(end = 10.dp),
+                    )
+                    Icon(Icons.Filled.Schedule, null, Modifier.padding(end = 10.dp).size(18.dp), tint = MaterialTheme.colorScheme.outline)
+                }
+                ColumnType.DATE -> {
+                    Row(
+                        Modifier.weight(1f).heightIn(min = 46.dp).clickable { onPickDate(col) },
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            if (value.isEmpty()) stringResource(R.string.pick_date) else UiFormat.date(value),
+                            style = MaterialTheme.typography.bodyLarge.merge(TabularStyle),
+                            color = when {
+                                error != null -> MaterialTheme.colorScheme.error
+                                value.isEmpty() -> MaterialTheme.colorScheme.outline
+                                else -> MaterialTheme.colorScheme.onSurface
+                            },
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
+                        )
+                        if (value.isNotEmpty()) {
+                            IconButton(onClick = { vm.setValue(col.id, "") }, modifier = Modifier.size(36.dp)) {
+                                Icon(Icons.Filled.Close, stringResource(R.string.clear), Modifier.size(16.dp), tint = MaterialTheme.colorScheme.outline)
+                            }
+                        } else {
+                            Icon(Icons.Filled.CalendarMonth, null, Modifier.padding(horizontal = 8.dp).size(18.dp), tint = MaterialTheme.colorScheme.primary)
+                        }
+                    }
+                }
+                ColumnType.BOOLEAN -> ChoiceChips(
+                    options = listOf(ColumnType.YES to stringResource(R.string.yes), ColumnType.NO to stringResource(R.string.no)),
+                    selected = value,
+                    onSelect = { vm.setValue(col.id, it) },
+                    modifier = Modifier.weight(1f).padding(vertical = 6.dp),
                 )
-                Icon(Icons.Filled.Schedule, null, Modifier.padding(end = 10.dp).size(18.dp), tint = MaterialTheme.colorScheme.outline)
-            } else {
-                BareTextField(
-                    value = state.form[col.id].orEmpty(),
+                ColumnType.LIST -> {
+                    val options = col.optionList
+                    // A value no longer among the options (the list was edited) is still shown.
+                    val all = if (value.isNotEmpty() && value !in options) options + value else options
+                    ChoiceChips(
+                        options = all.map { it to it },
+                        selected = value,
+                        onSelect = { vm.setValue(col.id, it) },
+                        modifier = Modifier.weight(1f).padding(vertical = 6.dp),
+                    )
+                }
+                ColumnType.TEXT, ColumnType.NUMBER -> BareTextField(
+                    value = value,
                     onValueChange = { vm.setValue(col.id, it) },
                     isError = error != null,
                     keyboardOptions = KeyboardOptions(
@@ -389,16 +473,26 @@ private fun FormRow(col: ColumnEntity, state: DataUiState, vm: DataEntryViewMode
                     textStyle = MaterialTheme.typography.bodyLarge.merge(TabularStyle),
                     modifier = Modifier.weight(1f).padding(vertical = 12.dp),
                 )
-                if (col.scannable) {
-                    IconButton(onClick = { vm.startScanField(col.id) }) {
-                        Icon(
-                            Icons.Filled.QrCodeScanner, stringResource(R.string.scan_field, col.name),
-                            Modifier.size(20.dp), tint = MaterialTheme.colorScheme.primary,
-                        )
-                    }
-                } else {
-                    Spacer(Modifier.width(10.dp))
+            }
+            if (col.type != ColumnType.DATETIME_AUTO) {
+                IconButton(onClick = { vm.togglePin(col.id) }, modifier = Modifier.size(36.dp)) {
+                    Icon(
+                        if (col.pinned) Icons.Filled.PushPin else Icons.Outlined.PushPin,
+                        stringResource(if (col.pinned) R.string.unpin_field else R.string.pin_field, col.name),
+                        Modifier.size(18.dp),
+                        tint = if (col.pinned) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline.copy(alpha = 0.7f),
+                    )
                 }
+            }
+            if (col.scannable && col.type.canScan) {
+                IconButton(onClick = { vm.startScanField(col.id) }) {
+                    Icon(
+                        Icons.Filled.QrCodeScanner, stringResource(R.string.scan_field, col.name),
+                        Modifier.size(20.dp), tint = MaterialTheme.colorScheme.primary,
+                    )
+                }
+            } else if (col.type != ColumnType.DATETIME_AUTO) {
+                Spacer(Modifier.width(6.dp))
             }
         }
         if (error != null) {
@@ -412,9 +506,51 @@ private fun FormRow(col: ColumnEntity, state: DataUiState, vm: DataEntryViewMode
     }
 }
 
+/** Options picked with one tap; tapping the selected one again clears the field. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ChoiceChips(options: List<Pair<String, String>>, selected: String, onSelect: (String) -> Unit, modifier: Modifier = Modifier) {
+    FlowRow(modifier, horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        options.forEach { (value, label) ->
+            val on = value == selected
+            Surface(
+                onClick = { onSelect(if (on) "" else value) },
+                shape = RoundedCornerShape(50),
+                color = if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerLowest,
+                border = if (on) null else androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                modifier = Modifier.height(32.dp).widthIn(min = 48.dp, max = 220.dp),
+            ) {
+                Box(Modifier.padding(horizontal = 12.dp), contentAlignment = Alignment.Center) {
+                    FitText(
+                        label,
+                        style = MaterialTheme.typography.labelLarge,
+                        color = if (on) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** Material date picker for a DATE field. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun DateFieldDialog(initial: String, onPicked: (String) -> Unit, onDismiss: () -> Unit) {
+    val picker = rememberDatePickerState(initialSelectedDateMillis = UiFormat.pickerMillis(initial) ?: System.currentTimeMillis())
+    DatePickerDialog(
+        onDismissRequest = onDismiss,
+        confirmButton = {
+            TextButton(onClick = { picker.selectedDateMillis?.let { onPicked(UiFormat.isoFromPicker(it)) }; onDismiss() }) {
+                FitText(stringResource(R.string.ok))
+            }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { FitText(stringResource(R.string.cancel)) } },
+    ) { DatePicker(picker) }
+}
+
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun RowsTable(state: DataUiState, vm: DataEntryViewModel) {
+private fun RowsTable(state: DataUiState, vm: DataEntryViewModel, cellText: CellText) {
     val hScroll = rememberScrollState()
     val listState = rememberLazyListState()
     val totalWidth: Dp = NumberColumnWidth + CellWidth * state.columns.size
@@ -437,10 +573,19 @@ private fun RowsTable(state: DataUiState, vm: DataEntryViewModel) {
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center,
                 ) {
-                    Icon(Icons.Outlined.TableRows, null, Modifier.size(32.dp), tint = MaterialTheme.colorScheme.outline)
+                    val nothingFound = state.filter.active && state.totalRows > 0
+                    Icon(
+                        if (nothingFound) Icons.Filled.SearchOff else Icons.Outlined.TableRows, null,
+                        Modifier.size(32.dp), tint = MaterialTheme.colorScheme.outline,
+                    )
                     Spacer(Modifier.height(6.dp))
-                    Text(stringResource(R.string.table_empty), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text(stringResource(R.string.table_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.outline)
+                    Text(
+                        stringResource(if (nothingFound) R.string.search_nothing else R.string.table_empty),
+                        style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    if (!nothingFound) {
+                        Text(stringResource(R.string.table_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.outline)
+                    }
                 }
             }
             return@Surface
@@ -477,7 +622,7 @@ private fun RowsTable(state: DataUiState, vm: DataEntryViewModel) {
                             val raw = r.row.values[col.id]
                             val isNumber = col.type == ColumnType.NUMBER
                             Text(
-                                text = if (col.type == ColumnType.DATETIME_AUTO) raw?.toLongOrNull()?.let { UiFormat.dateTime(it) } ?: "" else raw.orEmpty(),
+                                text = cellText.display(col, raw),
                                 modifier = Modifier.width(CellWidth).padding(horizontal = 8.dp),
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
@@ -535,6 +680,66 @@ private fun HeaderCell(title: String, width: Dp, active: Boolean, ascending: Boo
                 Modifier.padding(start = 2.dp).size(12.dp),
                 tint = MaterialTheme.colorScheme.primary,
             )
+        }
+    }
+}
+
+/** Search field with a column picker: "all columns" or one of them. */
+@Composable
+private fun SearchBar(state: DataUiState, vm: DataEntryViewModel) {
+    val focus = remember { FocusRequester() }
+    var menu by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
+    Row(
+        Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        CompactField(
+            value = state.filter.query,
+            onValueChange = vm::setQuery,
+            placeholder = stringResource(R.string.search_hint),
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+            trailing = if (state.filter.query.isNotEmpty()) {
+                {
+                    IconButton(onClick = { vm.setQuery("") }, modifier = Modifier.size(36.dp)) {
+                        Icon(Icons.Filled.Close, stringResource(R.string.clear), Modifier.size(16.dp))
+                    }
+                }
+            } else null,
+            modifier = Modifier.weight(1f).focusRequester(focus),
+        )
+        Box {
+            val current = state.columns.firstOrNull { it.id == state.filter.columnId }
+            Surface(
+                onClick = { menu = true },
+                shape = RoundedCornerShape(50),
+                color = if (current != null) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.secondaryContainer,
+                modifier = Modifier.height(36.dp).widthIn(max = 140.dp),
+            ) {
+                Row(Modifier.padding(start = 12.dp, end = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    FitText(
+                        current?.name ?: stringResource(R.string.search_all_columns),
+                        style = MaterialTheme.typography.labelLarge,
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
+                    Icon(Icons.Filled.ArrowDropDown, stringResource(R.string.search_in_column), Modifier.size(18.dp))
+                }
+            }
+            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.search_all_columns)) },
+                    trailingIcon = if (current == null) { { Icon(Icons.Filled.Check, null, Modifier.size(18.dp)) } } else null,
+                    onClick = { vm.setFilterColumn(null); menu = false },
+                )
+                state.columns.forEach { c ->
+                    DropdownMenuItem(
+                        text = { Text(c.name) },
+                        trailingIcon = if (c.id == current?.id) { { Icon(Icons.Filled.Check, null, Modifier.size(18.dp)) } } else null,
+                        onClick = { vm.setFilterColumn(c.id); menu = false },
+                    )
+                }
+            }
         }
     }
 }

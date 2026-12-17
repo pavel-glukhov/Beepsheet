@@ -105,4 +105,17 @@ class ExportWritersTest {
         File(dir, "sample_small.csv").outputStream().use { CsvWriter(';', true, moscow).write(it, header, rows.asSequence()) }
         println("now=" + Instant.now())
     }
+
+    @Test fun datesWithoutTime() {
+        val d = java.time.LocalDate.of(2027, 3, 1)
+        assertEquals("2027-03-01", CsvWriter(';', true, moscow).format(ExportValue.Date(d)))
+        assertEquals(46447L, XlsxWriter(moscow).excelDate(d))
+        val out = ByteArrayOutputStream()
+        XlsxWriter(moscow).write(out, "S", listOf("D"), sequenceOf(listOf(ExportValue.Date(d))))
+        var sheet = ""
+        ZipInputStream(out.toByteArray().inputStream()).use { z ->
+            while (true) { val e = z.nextEntry ?: break; if (e.name.endsWith("sheet1.xml")) sheet = z.readBytes().toString(Charsets.UTF_8) }
+        }
+        assertTrue(sheet.contains("""<c r="A2" s="4"><v>46447</v></c>"""))
+    }
 }

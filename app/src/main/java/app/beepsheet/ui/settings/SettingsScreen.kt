@@ -139,6 +139,10 @@ fun SettingsScreen(onBack: () -> Unit) {
                 SwitchRow(stringResource(R.string.sound), null, s.sound) { v -> settings.update { it.copy(sound = v) } }
                 RowDivider()
                 SwitchRow(stringResource(R.string.vibration), null, s.vibration) { v -> settings.update { it.copy(vibration = v) } }
+                RowDivider()
+                SwitchRow(stringResource(R.string.choose_many), stringResource(R.string.choose_many_desc), s.chooseAmongMany) { v ->
+                    settings.update { it.copy(chooseAmongMany = v) }
+                }
             }
 
             Spacer(Modifier.height(18.dp))

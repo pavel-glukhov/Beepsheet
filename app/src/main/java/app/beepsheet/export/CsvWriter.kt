@@ -39,6 +39,7 @@ class CsvWriter(
         ExportValue.Empty -> ""
         is ExportValue.Number -> if (decimalComma) v.plain.replace('.', ',') else v.plain
         is ExportValue.DateTime -> dateFormat.format(Instant.ofEpochMilli(v.epochMillis).atZone(zone))
+        is ExportValue.Date -> v.date.toString()
         is ExportValue.Text ->
             if (protectCodes && looksConvertible(v.value)) quote("=\"" + v.value + "\"") else quote(v.value)
     }

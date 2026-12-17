@@ -8,6 +8,8 @@ import app.beepsheet.data.ColumnEntity
 import app.beepsheet.data.ColumnType
 import app.beepsheet.data.RowData
 import app.beepsheet.data.SheetRepository
+import app.beepsheet.ui.common.CellText
+import app.beepsheet.ui.common.UiFormat
 import java.math.BigDecimal
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -31,6 +33,22 @@ data class DisplayRow(val number: Int, val row: RowData)
 /** Sort by a column id, or by row number when columnId == null. */
 data class SortSpec(val columnId: Long?, val ascending: Boolean)
 
+/** Search over all columns, or over one column when [columnId] is set. Case is ignored. */
+data class RowFilter(val query: String = "", val columnId: Long? = null) {
+    val active get() = query.isNotBlank()
+
+    fun matches(row: RowData, columns: List<ColumnEntity>, text: CellText): Boolean {
+        val q = query.trim()
+        if (q.isEmpty()) return true
+        for (c in columns) {
+            if (columnId != null && c.id != columnId) continue
+            val raw = row.values[c.id] ?: continue
+            if (raw.contains(q, ignoreCase = true) || text.display(c, raw).contains(q, ignoreCase = true)) return true
+        }
+        return false
+    }
+}
+
 data class DuplicatePrompt(
     val columnId: Long,
     val columnName: String,
@@ -47,6 +65,9 @@ data class DataUiState(
     val totalRows: Int = 0,
     val displayed: List<DisplayRow> = emptyList(),
     val sort: SortSpec = SortSpec(null, ascending = false),
+    val filter: RowFilter = RowFilter(),
+    /** The search bar is shown (it may still be empty). */
+    val searchOpen: Boolean = false,
     val form: Map<Long, String> = emptyMap(),
     val fieldErrors: Map<Long, Int> = emptyMap(),
     @StringRes val formError: Int? = null,
@@ -68,6 +89,8 @@ data class DataUiState(
     val countActive get() = countMode && columns.any { it.id == countKeyId } && columns.any { it.id == countQtyId }
     val scannerOpen get() = scanQueue.isNotEmpty()
     val scannableColumns get() = columns.filter { it.scannable && it.type.canScan }
+    /** Rows left after the search, or null when nothing is filtered out. */
+    val filteredIds: Set<Long>? get() = if (filter.active) displayed.mapTo(HashSet()) { it.row.id } else null
 }
 
 data class CountFeedback(val isNew: Boolean, val total: String, val tick: Int)
@@ -92,6 +115,7 @@ class DataEntryViewModel(
     private val repo: SheetRepository,
     private val sheetId: Long,
     private val listener: ChangeListener? = null,
+    private val cellText: CellText = CellText("Yes", "No"),
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(DataUiState())
@@ -127,6 +151,7 @@ class DataEntryViewModel(
                         columns = cols,
                         form = s.form.filterKeys { it in ids },
                         sort = if (s.sort.columnId != null && s.sort.columnId !in ids) SortSpec(null, false) else s.sort,
+                        filter = if (s.filter.columnId != null && s.filter.columnId !in ids) s.filter.copy(columnId = null) else s.filter,
                         scanQueue = emptyList(),
                     )
                 }
@@ -139,6 +164,12 @@ class DataEntryViewModel(
 
     fun setValue(columnId: Long, value: String) = _state.update {
         it.copy(form = it.form + (columnId to value), fieldErrors = it.fieldErrors - columnId, formError = null)
+    }
+
+    /** Pinned fields keep their value after a row is saved. */
+    fun togglePin(columnId: Long) {
+        val col = _state.value.columns.firstOrNull { it.id == columnId } ?: return
+        viewModelScope.launch { repo.setPinned(columnId, !col.pinned) }
     }
 
     fun startEdit(rowId: Long) {
@@ -175,7 +206,10 @@ class DataEntryViewModel(
                     val n = normalizeNumber(raw)
                     if (n == null) errors[c.id] = R.string.error_not_number else values[c.id] = n
                 }
-                ColumnType.TEXT -> if (raw.isNotEmpty()) values[c.id] = raw
+                ColumnType.DATE -> if (raw.isNotEmpty()) {
+                    if (UiFormat.parseDate(raw) == null) errors[c.id] = R.string.error_not_date else values[c.id] = raw
+                }
+                ColumnType.TEXT, ColumnType.BOOLEAN, ColumnType.LIST -> if (raw.isNotEmpty()) values[c.id] = raw
             }
         }
         if (errors.isNotEmpty()) {
@@ -193,7 +227,7 @@ class DataEntryViewModel(
                 val key = s.countKeyId!!
                 val qty = s.countQtyId!!
                 val increment = values[qty]?.toBigDecimalOrNull() ?: BigDecimal.ONE
-                countValue(values.getValue(key), increment, values - key - qty)
+                countValue(values.getValue(key), increment, values - key - qty, pinnedOnNew = false)
                 _state.update { it.copy(form = emptyMap(), fieldErrors = emptyMap(), formError = null) }
                 return
             }
@@ -272,7 +306,9 @@ class DataEntryViewModel(
         val scannable = s.scannableColumns
         if (scannable.isEmpty()) return
         val empty = scannable.filter { s.form[it.id].isNullOrBlank() }
-        val queue = (empty.ifEmpty { scannable }).map { c -> c.id }
+        // With everything filled, rescan all fields except pinned ones (unless only pinned ones are scannable).
+        val refill = scannable.filterNot { it.pinned }.ifEmpty { scannable }
+        val queue = (empty.ifEmpty { refill }).map { c -> c.id }
         _state.update { it.copy(scanQueue = queue, scanTotal = queue.size) }
     }
 
@@ -293,7 +329,7 @@ class DataEntryViewModel(
                 return
             }
             viewModelScope.launch {
-                countValue(value, BigDecimal.ONE, emptyMap())
+                countValue(value, BigDecimal.ONE, emptyMap(), pinnedOnNew = true)
                 _events.emit(DataEvent.ScanAccepted)
             }
             return
@@ -344,8 +380,11 @@ class DataEntryViewModel(
 
     // ----- counting -----
 
-    /** Adds [increment] to the row whose code is [code], or creates that row. The scanner stays open. */
-    private suspend fun countValue(code: String, increment: BigDecimal, extra: Map<Long, String>) = countLock.withLock {
+    /**
+     * Adds [increment] to the row whose code is [code], or creates that row. The scanner stays open.
+     * With [pinnedOnNew], a new row also gets the pinned fields' current values (e.g. the warehouse).
+     */
+    private suspend fun countValue(code: String, increment: BigDecimal, extra: Map<Long, String>, pinnedOnNew: Boolean) = countLock.withLock {
         val s = _state.value
         val key = s.countKeyId ?: return@withLock
         val qty = s.countQtyId ?: return@withLock
@@ -359,7 +398,12 @@ class DataEntryViewModel(
             setRows(rows.map { if (it.id == updated.id) updated else it })
             event = DataEvent.Counted(existing, updated, numbers[updated.id] ?: 0, total)
         } else {
-            val values = extra.toMutableMap()
+            val values = mutableMapOf<Long, String>()
+            if (pinnedOnNew) for (c in s.columns) {
+                val v = s.form[c.id]?.trim()
+                if (c.pinned && !v.isNullOrEmpty() && c.type != ColumnType.DATETIME_AUTO) values[c.id] = v
+            }
+            values += extra
             values[key] = code
             values[qty] = plain(increment)
             for (c in s.columns) if (c.type == ColumnType.DATETIME_AUTO) values[c.id] = System.currentTimeMillis().toString()
@@ -406,6 +450,23 @@ class DataEntryViewModel(
         s.copy(sort = next)
     }.also { resort() }
 
+    fun openSearch() = _state.update { it.copy(searchOpen = true) }
+
+    fun closeSearch() {
+        _state.update { it.copy(searchOpen = false, filter = RowFilter()) }
+        resort()
+    }
+
+    fun setQuery(query: String) {
+        _state.update { it.copy(filter = it.filter.copy(query = query)) }
+        resort()
+    }
+
+    fun setFilterColumn(columnId: Long?) {
+        _state.update { it.copy(filter = it.filter.copy(columnId = columnId)) }
+        resort()
+    }
+
     fun deleteRow(rowId: Long) {
         val row = rows.firstOrNull { it.id == rowId } ?: return
         val number = numbers[rowId] ?: 0
@@ -438,7 +499,10 @@ class DataEntryViewModel(
         val nums = numbers
         val s = _state.value
         sortJob = viewModelScope.launch {
-            val sorted = withContext(Dispatchers.Default) { sortRows(snapshot, nums, s.columns, s.sort) }
+            val sorted = withContext(Dispatchers.Default) {
+                val visible = if (s.filter.active) snapshot.filter { s.filter.matches(it, s.columns, cellText) } else snapshot
+                sortRows(visible, nums, s.columns, s.sort)
+            }
             _state.update { it.copy(displayed = sorted, totalRows = snapshot.size) }
         }
     }
@@ -464,7 +528,7 @@ class DataEntryViewModel(
                     .sortedWith(compareBy(nullsLast<BigDecimal>()) { it.second }).map { it.first }
                 ColumnType.DATETIME_AUTO -> display.map { it to it.row.values[col.id]?.toLongOrNull() }
                     .sortedWith(compareBy(nullsLast<Long>()) { it.second }).map { it.first }
-                ColumnType.TEXT -> display.map { it to it.row.values[col.id] }
+                ColumnType.TEXT, ColumnType.DATE, ColumnType.BOOLEAN, ColumnType.LIST -> display.map { it to it.row.values[col.id] }
                     .sortedWith(compareBy(nullsLast(String.CASE_INSENSITIVE_ORDER)) { it.second }).map { it.first }
             }
             return if (sort.ascending) sorted else sorted.asReversed().toList()

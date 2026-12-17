@@ -51,12 +51,22 @@ import app.beepsheet.export.ExportFormat
 import kotlinx.coroutines.launch
 
 @Composable
-fun ExportDialog(sheetId: Long, sheetName: String, onDismiss: () -> Unit) {
+fun ExportDialog(
+    sheetId: Long,
+    sheetName: String,
+    /** Rows left after a search, or null when the table is not filtered. */
+    filteredIds: Set<Long>? = null,
+    totalRows: Int = 0,
+    onDismiss: () -> Unit,
+) {
     val context = LocalContext.current
     val exporter = context.app.exporter
     val scope = rememberCoroutineScope()
     var format by rememberSaveable { mutableStateOf(ExportFormat.XLSX) }
     var busy by remember { mutableStateOf(false) }
+    // While a search is active the found rows are what the user most likely wants to send.
+    var onlyFound by rememberSaveable { mutableStateOf(true) }
+    val rows: Set<Long>? = if (onlyFound) filteredIds else null
 
     fun fail(e: Throwable) {
         Toast.makeText(context, context.getString(R.string.export_failed, e.message ?: e.javaClass.simpleName), Toast.LENGTH_LONG).show()
@@ -65,7 +75,7 @@ fun ExportDialog(sheetId: Long, sheetName: String, onDismiss: () -> Unit) {
     val onCreated: (android.net.Uri?) -> Unit = { uri ->
         if (uri != null) scope.launch {
             busy = true
-            runCatching { exporter.writeToUri(sheetId, format, uri) }
+            runCatching { exporter.writeToUri(sheetId, format, uri, rows) }
                 .onSuccess {
                     Toast.makeText(context, R.string.export_saved, Toast.LENGTH_SHORT).show()
                     onDismiss()
@@ -80,7 +90,7 @@ fun ExportDialog(sheetId: Long, sheetName: String, onDismiss: () -> Unit) {
     fun share() = scope.launch {
         busy = true
         runCatching {
-            val file = exporter.writeToCache(sheetId, sheetName, format)
+            val file = exporter.writeToCache(sheetId, sheetName, format, rows)
             val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
             val send = Intent(Intent.ACTION_SEND).apply {
                 type = format.mime
@@ -130,6 +140,20 @@ fun ExportDialog(sheetId: Long, sheetName: String, onDismiss: () -> Unit) {
                             }
                         }
                     }
+                }
+                if (filteredIds != null) {
+                    Spacer(Modifier.size(10.dp))
+                    listOf(true to stringResource(R.string.export_only_found, filteredIds.size), false to stringResource(R.string.export_all_rows, totalRows))
+                        .forEach { (found, label) ->
+                            Row(
+                                Modifier.fillMaxWidth().selectable(selected = onlyFound == found, onClick = { onlyFound = found }).height(40.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                RadioButton(selected = onlyFound == found, onClick = null)
+                                Spacer(Modifier.width(10.dp))
+                                Text(label, style = MaterialTheme.typography.bodyMedium)
+                            }
+                        }
                 }
                 Spacer(Modifier.size(12.dp))
                 if (busy) {

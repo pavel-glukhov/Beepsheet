@@ -4,6 +4,7 @@ import app.beepsheet.data.ColumnEntity
 import app.beepsheet.data.ColumnType
 import app.beepsheet.data.RowData
 import java.time.Instant
+import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -15,6 +16,7 @@ sealed interface ExportValue {
     /** Plain decimal string with '.' as separator, e.g. "-12.5". */
     data class Number(val plain: String) : ExportValue
     data class DateTime(val epochMillis: Long) : ExportValue
+    data class Date(val date: LocalDate) : ExportValue
 }
 
 enum class ExportFormat(val extension: String, val mime: String) {
@@ -22,11 +24,23 @@ enum class ExportFormat(val extension: String, val mime: String) {
     XLSX("xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"),
 }
 
+/** Localized words for Yes/No columns in exported files. */
+data class ExportLabels(val yes: String = "Yes", val no: String = "No")
+
 object ExportModel {
-    fun toValue(column: ColumnEntity, raw: String?): ExportValue {
+    fun toValue(column: ColumnEntity, raw: String?, labels: ExportLabels = ExportLabels()): ExportValue {
         if (raw.isNullOrEmpty()) return ExportValue.Empty
         return when (column.type) {
-            ColumnType.TEXT -> ExportValue.Text(raw)
+            ColumnType.TEXT, ColumnType.LIST -> ExportValue.Text(raw)
+            ColumnType.DATE ->
+                runCatching { LocalDate.parse(raw) }.getOrNull()?.let { ExportValue.Date(it) } ?: ExportValue.Text(raw)
+            ColumnType.BOOLEAN -> ExportValue.Text(
+                when (raw) {
+                    ColumnType.YES -> labels.yes
+                    ColumnType.NO -> labels.no
+                    else -> raw
+                }
+            )
             ColumnType.NUMBER ->
                 if (raw.toBigDecimalOrNull() != null) ExportValue.Number(raw) else ExportValue.Text(raw)
             ColumnType.DATETIME_AUTO ->
@@ -34,8 +48,8 @@ object ExportModel {
         }
     }
 
-    fun rows(columns: List<ColumnEntity>, rows: List<RowData>): Sequence<List<ExportValue>> =
-        rows.asSequence().map { row -> columns.map { toValue(it, row.values[it.id]) } }
+    fun rows(columns: List<ColumnEntity>, rows: List<RowData>, labels: ExportLabels = ExportLabels()): Sequence<List<ExportValue>> =
+        rows.asSequence().map { row -> columns.map { toValue(it, row.values[it.id], labels) } }
 
     private val fileStamp = DateTimeFormatter.ofPattern("yyyy-MM-dd_HHmm", Locale.ROOT)
 

@@ -23,5 +23,7 @@ enum class CodeFormat(val zx: Format, val label: String, val is2D: Boolean) {
     companion object {
         fun enabled(disabled: Set<String>): Set<Format> =
             entries.filter { it.name !in disabled }.map { it.zx }.toSet()
+
+        fun label(format: Format): String = entries.firstOrNull { it.zx == format }?.label ?: format.name
     }
 }

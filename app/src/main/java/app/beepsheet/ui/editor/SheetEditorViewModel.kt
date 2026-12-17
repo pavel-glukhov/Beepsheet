@@ -24,7 +24,15 @@ data class EditableColumn(
     val scannable: Boolean,
     val unique: Boolean,
     val pinned: Boolean = false,
+    /** Options of a LIST column. Kept while the type is switched around, saved only for LIST. */
+    val options: List<String> = emptyList(),
 )
+
+/** Adds list options; several can be pasted at once, one per line or separated by ";". */
+fun EditableColumn.withOptionsAdded(text: String): EditableColumn {
+    val added = text.split('\n', ';').map { it.trim() }.filter { it.isNotEmpty() }
+    return copy(options = (options + added).distinctBy { it.lowercase() })
+}
 
 data class EditorState(
     val loading: Boolean = true,
@@ -86,6 +94,7 @@ class SheetEditorViewModel(
                         key = nextKey++,
                         id = if (sheetId != null) it.id else null, // a duplicate gets fresh columns
                         name = it.name, type = it.type, scannable = it.scannable, unique = it.unique, pinned = it.pinned,
+                        options = it.optionList,
                     )
                 }
                 _state.update {
@@ -182,6 +191,7 @@ class SheetEditorViewModel(
             when {
                 key.isEmpty() -> colErrors[c.key] = R.string.error_column_name_required
                 !seen.add(key) -> colErrors[c.key] = R.string.error_column_name_duplicate
+                c.type == ColumnType.LIST && c.options.isEmpty() -> colErrors[c.key] = R.string.error_list_options
             }
         }
         val general = if (s.columns.isEmpty()) R.string.error_no_columns else null
@@ -201,7 +211,7 @@ class SheetEditorViewModel(
         viewModelScope.launch {
             val id = repo.saveStructure(
                 sheetId, s.name,
-                s.columns.map { ColumnDraft(it.id, it.name, it.type, it.scannable, it.unique, it.pinned) },
+                s.columns.map { ColumnDraft(it.id, it.name, it.type, it.scannable, it.unique, it.pinned, it.options) },
                 if (s.countMode) CountSettings(keyIndex, qtyIndex) else null,
             )
             if (sheetId != null) listener?.changed(id)
@@ -210,6 +220,10 @@ class SheetEditorViewModel(
         }
     }
 
-    private fun EditableColumn.normalized() =
-        if (!type.canScan) copy(scannable = false, unique = if (type == ColumnType.DATETIME_AUTO) false else unique) else this
+    private fun EditableColumn.normalized() = copy(
+        scannable = scannable && type.canScan,
+        unique = unique && type.canBeUnique,
+        // An automatic date-time has nothing to pin.
+        pinned = pinned && type != ColumnType.DATETIME_AUTO,
+    )
 }
