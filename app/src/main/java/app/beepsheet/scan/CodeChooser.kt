@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
@@ -84,13 +85,34 @@ class FoundCode(val text: String, val format: String, val corners: List<Offset>)
     }
 }
 
-/** A still picture with several codes, waiting for the user to tap one. */
-class CodeChoice(val picture: Bitmap, val codes: List<FoundCode>)
+/**
+ * A still picture with several codes, waiting for the user to tap one.
+ * [refining]: a full-resolution photo is still being read and may find more codes.
+ */
+class CodeChoice(val picture: Bitmap, val codes: List<FoundCode>, val refining: Boolean = false)
+
+/** Reads a camera photo at full resolution: small, dense labels that a preview frame is too coarse for. */
+object StillReader {
+    /** Longest side the photo is decoded at; a 12 MP photo is read whole. */
+    const val MAX_SIDE = 4096
+
+    fun read(photo: Bitmap, rotation: Int, formats: Set<BarcodeReader.Format>): CodeChoice {
+        val side = max(photo.width, photo.height)
+        val scale = if (side > MAX_SIDE) MAX_SIDE / side.toFloat() else 1f
+        val m = android.graphics.Matrix().apply {
+            if (scale != 1f) postScale(scale, scale)
+            if (rotation != 0) postRotate(rotation.toFloat())
+        }
+        val upright = if (m.isIdentity) photo else Bitmap.createBitmap(photo, 0, 0, photo.width, photo.height, m, true)
+        val reader = BarcodeReader(readerOptions(formats, max = 20))
+        return CodeChoice(upright, FoundCode.distinct(reader.read(upright)))
+    }
+}
 
 /** Reads codes from a photo picked in the gallery. */
 object GalleryReader {
     /** Longest side the photo is decoded at: enough for small labels, light on memory. */
-    private const val MAX_SIDE = 2560
+    private const val MAX_SIDE = StillReader.MAX_SIDE
 
     fun read(context: Context, uri: Uri, formats: Set<BarcodeReader.Format>): CodeChoice {
         val bitmap = decode(context, uri)
@@ -150,6 +172,9 @@ internal fun CodeChooser(choice: CodeChoice, prompt: String, onPick: (String) ->
                 )
             }
         }
+        if (choice.refining) {
+            androidx.compose.material3.LinearProgressIndicator(Modifier.fillMaxWidth().height(2.dp), color = Accent, trackColor = Color.Transparent)
+        } else Spacer(Modifier.height(2.dp))
         BoxWithConstraints(Modifier.fillMaxWidth().weight(1f)) {
             val boxW = with(density) { maxWidth.toPx() }
             val boxH = with(density) { maxHeight.toPx() }
