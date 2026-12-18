@@ -166,4 +166,6 @@
         <item quantity="many">%d filas eliminadas</item>
         <item quantity="other">%d filas eliminadas</item>
     </plurals>
+    <string name="choose_code_searching">Buscando más códigos…</string>
+    <string name="scan_photo">Foto y buscar</string>
 </resources>

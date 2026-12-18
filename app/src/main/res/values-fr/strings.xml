@@ -166,4 +166,6 @@
         <item quantity="many">%d lignes supprimées</item>
         <item quantity="other">%d lignes supprimées</item>
     </plurals>
+    <string name="choose_code_searching">Recherche d’autres codes…</string>
+    <string name="scan_photo">Photo et recherche</string>
 </resources>

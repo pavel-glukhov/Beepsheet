@@ -169,4 +169,6 @@
         <item quantity="one">%d row deleted</item>
         <item quantity="other">%d rows deleted</item>
     </plurals>
+    <string name="choose_code_searching">Looking for more codes…</string>
+    <string name="scan_photo">Photo and find</string>
 </resources>

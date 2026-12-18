@@ -87,25 +87,46 @@ class FoundCode(val text: String, val format: String, val corners: List<Offset>)
 
 /**
  * A still picture with several codes, waiting for the user to tap one.
- * [refining]: a full-resolution photo is still being read and may find more codes.
+ * [refining]: the picture is still being searched again (and a full-resolution photo taken), so more codes may come.
+ * [group] tells apart the choices of one camera detection from later ones.
  */
-class CodeChoice(val picture: Bitmap, val codes: List<FoundCode>, val refining: Boolean = false)
+class CodeChoice(val picture: Bitmap, val codes: List<FoundCode>, val refining: Boolean = false, val group: Long = 0)
 
-/** Reads a camera photo at full resolution: small, dense labels that a preview frame is too coarse for. */
+/** A second, slower search of a frozen picture: the whole picture, then each quarter of it enlarged. */
 object StillReader {
-    /** Longest side the photo is decoded at; a 12 MP photo is read whole. */
+    /** Longest side a photo is decoded at; a 12 MP photo is read whole. */
     const val MAX_SIDE = 4096
 
-    fun read(photo: Bitmap, rotation: Int, formats: Set<BarcodeReader.Format>): CodeChoice {
+    /** Turns a camera photo upright and caps its size. */
+    fun upright(photo: Bitmap, rotation: Int): Bitmap {
         val side = max(photo.width, photo.height)
         val scale = if (side > MAX_SIDE) MAX_SIDE / side.toFloat() else 1f
         val m = android.graphics.Matrix().apply {
             if (scale != 1f) postScale(scale, scale)
             if (rotation != 0) postRotate(rotation.toFloat())
         }
-        val upright = if (m.isIdentity) photo else Bitmap.createBitmap(photo, 0, 0, photo.width, photo.height, m, true)
+        return if (m.isIdentity) photo else Bitmap.createBitmap(photo, 0, 0, photo.width, photo.height, m, true)
+    }
+
+    /**
+     * Finds every code it can: small dense barcodes that the reader misses in the whole picture are often
+     * found in an overlapping quarter, enlarged [zoom] times. Positions are given in [picture] pixels.
+     */
+    fun deepRead(picture: Bitmap, formats: Set<BarcodeReader.Format>, zoom: Float): List<FoundCode> {
         val reader = BarcodeReader(readerOptions(formats, max = 20))
-        return CodeChoice(upright, FoundCode.distinct(reader.read(upright)))
+        val found = LinkedHashMap<String, FoundCode>()
+        fun add(codes: List<FoundCode>) = codes.forEach { found.putIfAbsent(it.text, it) }
+        add(FoundCode.distinct(reader.read(picture)))
+        val tw = (picture.width * 0.62f).toInt()
+        val th = (picture.height * 0.62f).toInt()
+        for (x0 in listOf(0, picture.width - tw)) for (y0 in listOf(0, picture.height - th)) {
+            val tile = Bitmap.createBitmap(picture, x0, y0, tw, th, android.graphics.Matrix().apply { postScale(zoom, zoom) }, true)
+            add(FoundCode.distinct(reader.read(tile)).map { c ->
+                FoundCode(c.text, c.format, c.corners.map { Offset(x0 + it.x / zoom, y0 + it.y / zoom) })
+            })
+            if (tile !== picture) tile.recycle()
+        }
+        return found.values.sortedWith(compareBy({ (it.center.y / 40).toInt() }, { it.center.x }))
     }
 }
 
@@ -116,8 +137,7 @@ object GalleryReader {
 
     fun read(context: Context, uri: Uri, formats: Set<BarcodeReader.Format>): CodeChoice {
         val bitmap = decode(context, uri)
-        val reader = BarcodeReader(readerOptions(formats, max = 20))
-        return CodeChoice(bitmap, FoundCode.distinct(reader.read(bitmap)))
+        return CodeChoice(bitmap, StillReader.deepRead(bitmap, formats, zoom = 1f))
     }
 
     private fun decode(context: Context, uri: Uri): Bitmap {
@@ -164,7 +184,8 @@ internal fun CodeChooser(choice: CodeChoice, prompt: String, onPick: (String) ->
                     style = MaterialTheme.typography.titleMedium,
                 )
                 Text(
-                    stringResource(R.string.choose_code_hint, prompt),
+                    if (choice.refining) stringResource(R.string.choose_code_searching)
+                    else stringResource(R.string.choose_code_hint, prompt),
                     color = Color.White.copy(alpha = 0.7f),
                     style = MaterialTheme.typography.bodySmall,
                     maxLines = 2,

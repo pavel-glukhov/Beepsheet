@@ -176,4 +176,6 @@
         <item quantity="many">Удалено %d строк</item>
         <item quantity="other">Удалено %d строки</item>
     </plurals>
+    <string name="choose_code_searching">Ищу ещё коды…</string>
+    <string name="scan_photo">Снять и найти</string>
 </resources>

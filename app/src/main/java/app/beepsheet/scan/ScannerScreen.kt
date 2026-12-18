@@ -48,6 +48,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.FlashOff
 import androidx.compose.material.icons.filled.FlashOn
 import androidx.compose.material.icons.filled.PhotoLibrary
+import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material.icons.filled.ZoomIn
 import androidx.compose.material.icons.filled.ZoomOut
 import androidx.compose.material3.Button
@@ -194,12 +195,13 @@ fun ScannerScreen(
         choice = found
     }
 
-    /** The full-resolution photo of [first] was read: show it if it found more codes. */
-    fun refineGroup(first: CodeChoice, better: CodeChoice?) {
-        if (choice !== first) return
-        choice = if (better != null && better.codes.size > first.codes.size) better
-        else CodeChoice(first.picture, first.codes)
-        gate.lastGroup = gate.lastGroup + choice!!.codes.map { it.text }
+    /** A second search of the group found [better] (or, when [done], finished): show whichever has more codes. */
+    fun refineGroup(better: CodeChoice?, group: Long, done: Boolean) {
+        val c = choice ?: return
+        if (c.group != group) return
+        val best = if (better != null && better.codes.size > c.codes.size) better else c
+        choice = CodeChoice(best.picture, best.codes, refining = !done, group = group)
+        gate.lastGroup = gate.lastGroup + best.codes.map { it.text }
     }
 
     fun closeChoice(picked: String?) {
@@ -210,18 +212,23 @@ fun ScannerScreen(
         if (picked != null) deliver(picked, force = true)
     }
 
+    /** A photo (from the gallery or the shutter button) was read. */
+    fun handlePicture(found: CodeChoice?) {
+        when {
+            found == null -> Toast.makeText(context, R.string.gallery_failed, Toast.LENGTH_SHORT).show()
+            found.codes.isEmpty() -> Toast.makeText(context, R.string.gallery_no_code, Toast.LENGTH_LONG).show()
+            found.codes.size == 1 -> deliver(found.codes.first().text, force = true)
+            else -> if (!pausedState.value) choice = found
+        }
+    }
+
     val gallery = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
         scope.launch {
             galleryBusy = true
             val found = withContext(Dispatchers.Default) { runCatching { GalleryReader.read(context, uri, formats) }.getOrNull() }
             galleryBusy = false
-            when {
-                found == null -> Toast.makeText(context, R.string.gallery_failed, Toast.LENGTH_SHORT).show()
-                found.codes.isEmpty() -> Toast.makeText(context, R.string.gallery_no_code, Toast.LENGTH_LONG).show()
-                found.codes.size == 1 -> deliver(found.codes.first().text, force = true)
-                else -> if (!pausedState.value) choice = found
-            }
+            handlePicture(found)
         }
     }
     val openGallery = { gallery.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
@@ -241,7 +248,9 @@ fun ScannerScreen(
                 prompt, step, total, formats, onClose, status, shownValue, openGallery,
                 onSingle = { deliver(it) },
                 onGroup = { offerGroup(it) },
-                onRefined = { first, better -> refineGroup(first, better) },
+                onRefined = { better, group, done -> refineGroup(better, group, done) },
+                onShotStart = { galleryBusy = true },
+                onShot = { found -> galleryBusy = false; handlePicture(found) },
                 onGroupSeen = { gate.lastGroup = it; gate.lastGroupAt = SystemClock.elapsedRealtime() },
                 groupMode = groupMode,
                 groupIdle = groupIdle,
@@ -296,7 +305,9 @@ private fun CameraScanner(
     onGallery: () -> Unit,
     onSingle: (String) -> Unit,
     onGroup: (CodeChoice) -> Unit,
-    onRefined: (CodeChoice, CodeChoice?) -> Unit,
+    onRefined: (better: CodeChoice?, group: Long, done: Boolean) -> Unit,
+    onShotStart: () -> Unit,
+    onShot: (CodeChoice?) -> Unit,
     onGroupSeen: (Set<String>) -> Unit,
     groupMode: AtomicBoolean,
     groupIdle: AtomicBoolean,
@@ -309,6 +320,8 @@ private fun CameraScanner(
     }
     val analysisExecutor = remember { Executors.newSingleThreadExecutor() }
     val reader = remember { BarcodeReader() }
+    val captureRef = remember { AtomicReference<ImageCapture?>(null) }
+    var shooting by remember { mutableStateOf(false) }
     val settler = remember { CodeSettler() }
     var camera by remember { mutableStateOf<Camera?>(null) }
     var torchOn by remember { mutableStateOf(false) }
@@ -316,6 +329,7 @@ private fun CameraScanner(
     val currentOnSingle by rememberUpdatedState(onSingle)
     val currentOnGroup by rememberUpdatedState(onGroup)
     val currentOnRefined by rememberUpdatedState(onRefined)
+    val currentOnShot by rememberUpdatedState(onShot)
     val currentFormats by rememberUpdatedState(formats)
     val currentOnGroupSeen by rememberUpdatedState(onGroupSeen)
 
@@ -328,26 +342,24 @@ private fun CameraScanner(
         val mainExecutor = ContextCompat.getMainExecutor(context)
         val providerFuture = ProcessCameraProvider.getInstance(context)
         var provider: ProcessCameraProvider? = null
-        var capture: ImageCapture? = null
 
-        /** Takes a full-resolution photo of the group and reads it again: dense labels need the detail. */
+        var groupCounter = 0L
+
+        /**
+         * Searches a group again, on the analysis thread: first the frozen frame, harder; then a focused
+         * full-resolution photo, because dense labels (S/N, MAC) are too fine for the preview stream.
+         */
         fun refine(first: CodeChoice) {
-            val c = capture
-            if (c == null) { mainExecutor.execute { currentOnRefined(first, null) }; return }
-            c.takePicture(analysisExecutor, object : ImageCapture.OnImageCapturedCallback() {
-                override fun onCaptureSuccess(image: ImageProxy) {
-                    val better = try {
-                        runCatching { StillReader.read(image.toBitmap(), image.imageInfo.rotationDegrees, currentFormats) }.getOrNull()
-                    } finally {
-                        image.close()
-                    }
-                    mainExecutor.execute { currentOnRefined(first, better) }
-                }
-
-                override fun onError(exception: ImageCaptureException) {
-                    mainExecutor.execute { currentOnRefined(first, null) }
-                }
-            })
+            val group = first.group
+            val again = runCatching { StillReader.deepRead(first.picture, currentFormats, zoom = 2f) }.getOrNull()
+            if (again != null && again.size > first.codes.size) {
+                val better = CodeChoice(first.picture, again, refining = true, group = group)
+                mainExecutor.execute { currentOnRefined(better, group, false) }
+            }
+            val c = captureRef.get()
+            val cam = camera
+            if (c == null || cam == null) { mainExecutor.execute { currentOnRefined(null, group, true) }; return }
+            takeStill(cam, c, analysisExecutor, currentFormats, group) { better -> mainExecutor.execute { currentOnRefined(better, group, true) } }
         }
 
         providerFuture.addListener({
@@ -358,8 +370,10 @@ private fun CameraScanner(
                 .setResolutionSelector(
                     ResolutionSelector.Builder()
                         .setResolutionStrategy(
-                            ResolutionStrategy(Size(1920, 1080), ResolutionStrategy.FALLBACK_RULE_CLOSEST_LOWER_THEN_HIGHER)
+                            // 4:3 like the sensor: small labels need every pixel across the view.
+                            ResolutionStrategy(Size(1920, 1440), ResolutionStrategy.FALLBACK_RULE_CLOSEST_LOWER_THEN_HIGHER)
                         )
+                        .setAspectRatioStrategy(androidx.camera.core.resolutionselector.AspectRatioStrategy.RATIO_4_3_FALLBACK_AUTO_STRATEGY)
                         .build()
                 )
                 .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
@@ -393,7 +407,7 @@ private fun CameraScanner(
                             )
                         }.getOrNull()
                         if (frame != null) {
-                            val found = CodeChoice(frame, codes, refining = true)
+                            val found = CodeChoice(frame, codes, refining = true, group = ++groupCounter)
                             mainExecutor.execute { currentOnGroup(found) }
                             refine(found)
                         }
@@ -417,7 +431,7 @@ private fun CameraScanner(
             try {
                 p.unbindAll()
                 val still = ImageCapture.Builder()
-                    .setCaptureMode(ImageCapture.CAPTURE_MODE_MINIMIZE_LATENCY)
+                    .setCaptureMode(ImageCapture.CAPTURE_MODE_MAXIMIZE_QUALITY)
                     .setResolutionSelector(
                         ResolutionSelector.Builder()
                             // About 12 MP: enough for dense labels, without the memory of a 50 MP sensor's full size.
@@ -427,11 +441,11 @@ private fun CameraScanner(
                     .build()
                 camera = try {
                     p.bindToLifecycle(lifecycleOwner, CameraSelector.DEFAULT_BACK_CAMERA, preview, analysis, still)
-                        .also { capture = still }
+                        .also { captureRef.set(still) }
                 } catch (_: Exception) {
                     // Some cameras cannot run three streams: scan without full-resolution photos.
                     p.unbindAll()
-                    capture = null
+                    captureRef.set(null)
                     p.bindToLifecycle(lifecycleOwner, CameraSelector.DEFAULT_BACK_CAMERA, preview, analysis)
                 }
             } catch (_: Exception) {
@@ -540,6 +554,31 @@ private fun CameraScanner(
                 }
                 Spacer(Modifier.height(16.dp))
             }
+            val cam = camera
+            val still = captureRef.get()
+            if (cam != null && still != null) {
+                // A sharp full-resolution photo for codes too small for the live view.
+                Surface(
+                    onClick = {
+                        if (shooting) return@Surface
+                        shooting = true
+                        onShotStart()
+                        val main = ContextCompat.getMainExecutor(context)
+                        takeStill(cam, still, analysisExecutor, formats, 0L) { found -> main.execute { shooting = false; currentOnShot(found) } }
+                    },
+                    shape = RoundedCornerShape(50),
+                    color = Color.White,
+                    shadowElevation = 6.dp,
+                    enabled = !shooting,
+                ) {
+                    Row(Modifier.padding(horizontal = 18.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Filled.PhotoCamera, null, Modifier.size(20.dp), tint = Color(0xFF0E7A61))
+                        Spacer(Modifier.size(8.dp))
+                        FitText(stringResource(R.string.scan_photo), color = Color(0xFF181D1B), style = MaterialTheme.typography.labelLarge)
+                    }
+                }
+                Spacer(Modifier.height(12.dp))
+            }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Filled.ZoomOut, null, tint = Color.White)
                 Slider(
@@ -579,6 +618,45 @@ internal fun PromptPill(prompt: String, step: Int, total: Int, modifier: Modifie
             }
         }
     }
+}
+
+/**
+ * Focuses on the middle of the view, takes a full-resolution photo and searches it thoroughly.
+ * [onDone] gets the upright photo with its codes, or null; it runs on [executor].
+ */
+private fun takeStill(
+    cam: Camera,
+    capture: ImageCapture,
+    executor: java.util.concurrent.Executor,
+    formats: Set<BarcodeReader.Format>,
+    group: Long,
+    onDone: (CodeChoice?) -> Unit,
+) {
+    fun shoot() = capture.takePicture(executor, object : ImageCapture.OnImageCapturedCallback() {
+        override fun onCaptureSuccess(image: ImageProxy) {
+            cam.cameraControl.cancelFocusAndMetering() // back to continuous focus
+            val found = try {
+                runCatching {
+                    val photo = StillReader.upright(image.toBitmap(), image.imageInfo.rotationDegrees)
+                    CodeChoice(photo, StillReader.deepRead(photo, formats, zoom = 1f), group = group)
+                }.getOrNull()
+            } finally {
+                image.close()
+            }
+            onDone(found)
+        }
+
+        override fun onError(exception: ImageCaptureException) {
+            cam.cameraControl.cancelFocusAndMetering()
+            onDone(null)
+        }
+    })
+    // A photo of a label is only useful when sharp.
+    val point = androidx.camera.core.SurfaceOrientedMeteringPointFactory(1f, 1f).createPoint(0.5f, 0.5f)
+    val focus = cam.cameraControl.startFocusAndMetering(
+        FocusMeteringAction.Builder(point, FocusMeteringAction.FLAG_AF).disableAutoCancel().build()
+    )
+    focus.addListener({ shoot() }, executor)
 }
 
 internal fun readerOptions(formats: Set<BarcodeReader.Format>, max: Int = 8) = BarcodeReader.Options().apply {

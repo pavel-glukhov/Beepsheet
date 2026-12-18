@@ -162,4 +162,6 @@
         <item quantity="one">%d жол жойылды</item>
         <item quantity="other">%d жол жойылды</item>
     </plurals>
+    <string name="choose_code_searching">Басқа кодтар ізделуде…</string>
+    <string name="scan_photo">Түсіріп табу</string>
 </resources>
