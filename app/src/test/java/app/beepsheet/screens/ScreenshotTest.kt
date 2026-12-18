@@ -9,6 +9,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.hasSetTextAction
@@ -33,6 +34,7 @@ import app.beepsheet.data.ColumnType
 import app.beepsheet.data.CountSettings
 import app.beepsheet.ui.common.ExportDialog
 import app.beepsheet.ui.data.DataEntryScreen
+import app.beepsheet.ui.sheets.ArchiveScreen
 import app.beepsheet.ui.data.DuplicateDialog
 import app.beepsheet.ui.data.DuplicatePrompt
 import app.beepsheet.ui.editor.SheetEditorScreen
@@ -178,6 +180,7 @@ class ScreenshotTest {
                     "export_found" -> { SheetListScreen({}, {}, {}, {}, {}); ExportDialog(id, s.sheet, setOf(1L, 2L, 3L, 4L), 24) {} }
                     "chooser" -> CodeChooser(shelfPicture(), s.cols[0], {}, {})
                     "settings" -> SettingsScreen {}
+                    "archive" -> ArchiveScreen {}
                     "export" -> { SheetListScreen({}, {}, {}, {}, {}); ExportDialog(id, s.sheet) {} }
                     "duplicate" -> {
                         DataEntryScreen(id, {}, {})
@@ -244,6 +247,26 @@ class ScreenshotTest {
             settle()
             captureScreenRoboImage("$dir/$name.png")
         }
+        // Archive: the first delete explains it, later ones only show Undo.
+        screen = "list"
+        settle()
+        compose.onAllNodesWithContentDescription(app.getString(R.string.action_more))[1].performClick()
+        settle()
+        compose.onNodeWithText(app.getString(R.string.action_delete)).performClick()
+        settle()
+        captureScreenRoboImage("$dir/archive_explain.png")
+        compose.onNodeWithText(app.getString(R.string.archive_move)).performClick()
+        settle()
+        compose.onRoot().captureRoboImage("$dir/archive_undo.png")
+        runBlocking { app.repository.archiveSheet(countSheet) }
+        screen = "archive"
+        settle()
+        compose.onRoot().captureRoboImage("$dir/archive.png")
+        screen = "settings"
+        settle()
+        compose.onNodeWithText(app.getString(R.string.archive_keep_forever)).performScrollTo()
+        settle()
+        compose.onRoot().captureRoboImage("$dir/settings_archive.png")
     }
 
     /** A shelf with three price labels, as the camera would freeze it when several codes are in view. */

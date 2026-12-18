@@ -20,7 +20,7 @@ class Converters {
 
 @Database(
     entities = [SheetEntity::class, ColumnEntity::class, RowEntity::class, CellEntity::class],
-    version = 2,
+    version = 3,
     exportSchema = true,
 )
 @TypeConverters(Converters::class)
@@ -37,9 +37,16 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        /** v3 adds the archive: a deleted sheet keeps its data until the archive is cleaned. */
+        val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE sheets ADD COLUMN archivedAt INTEGER")
+            }
+        }
+
         fun create(context: Context): AppDatabase =
             Room.databaseBuilder(context, AppDatabase::class.java, "beepsheet.db")
-                .addMigrations(MIGRATION_1_2)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
                 // WAL is the default; each row is committed immediately.
                 .build()
     }

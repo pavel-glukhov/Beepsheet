@@ -20,6 +20,10 @@ data class SettingsState(
     val chooseAmongMany: Boolean = true,
     /** Live camera stream at 1920x1440 instead of 1280x960: small dense codes, slower on weak phones. */
     val highResolution: Boolean = false,
+    /** Days a deleted sheet stays in the archive; 0 = until deleted by hand. */
+    val archiveDays: Int = 30,
+    /** The one-time explanation of the archive was shown. */
+    val archiveExplained: Boolean = false,
 ) {
     val autoExportReady get() = autoExport && autoExportFolder != null
 }
@@ -44,6 +48,8 @@ class AppSettings(context: Context) {
             .putString("autoExportFormat", next.autoExportFormat.name)
             .putBoolean("chooseAmongMany", next.chooseAmongMany)
             .putBoolean("highResolution", next.highResolution)
+            .putInt("archiveDays", next.archiveDays)
+            .putBoolean("archiveExplained", next.archiveExplained)
             .apply()
         _state.value = next
     }
@@ -60,5 +66,7 @@ class AppSettings(context: Context) {
             .getOrDefault(AutoExportFormat.XLSX),
         chooseAmongMany = prefs.getBoolean("chooseAmongMany", true),
         highResolution = prefs.getBoolean("highResolution", false),
+        archiveDays = prefs.getInt("archiveDays", 30),
+        archiveExplained = prefs.getBoolean("archiveExplained", false),
     )
 }

@@ -7,6 +7,7 @@ import app.beepsheet.data.AppSettings
 import app.beepsheet.data.SheetRepository
 import app.beepsheet.export.AutoExporter
 import app.beepsheet.export.Exporter
+import kotlinx.coroutines.launch
 
 class BeepsheetApp : Application() {
     val database by lazy { AppDatabase.create(this) }
@@ -18,6 +19,10 @@ class BeepsheetApp : Application() {
     override fun onCreate() {
         super.onCreate()
         autoExporter.flushPending()
+        // Sheets that stayed in the archive longer than the chosen period are deleted for good.
+        kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {
+            runCatching { repository.purgeArchive(settings.state.value.archiveDays) }
+        }
     }
 }
 

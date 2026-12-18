@@ -39,6 +39,8 @@ data class SheetEntity(
     @ColumnInfo(defaultValue = "0") val countMode: Boolean = false,
     val countKeyColumnId: Long? = null,
     val countQtyColumnId: Long? = null,
+    /** When the sheet was moved to the archive; null for a sheet in use. */
+    val archivedAt: Long? = null,
 )
 
 @Entity(
@@ -115,6 +117,7 @@ data class SheetSummary(
     val updatedAt: Long,
     val rowCount: Int,
     val columnCount: Int,
+    val archivedAt: Long? = null,
 )
 
 /** One row as the UI and exporters see it: values keyed by column id. */

@@ -173,4 +173,32 @@
     <string name="scan_photo">Photo and find</string>
     <string name="high_resolution">Higher camera resolution</string>
     <string name="high_resolution_desc">For small, dense codes such as serial numbers on boxes. Recognition may get slower on weak phones.</string>
+    <string name="archive_title">Archive</string>
+    <string name="archive_explain_title">The sheet goes to the archive</string>
+    <string name="archive_explain_text">“%1$s” can be restored from the archive: the box icon at the top of the sheet list.</string>
+    <string name="archive_forever">Archived sheets stay there until you delete them.</string>
+    <string name="archive_change_hint">You can change this in Settings.</string>
+    <string name="archive_move">Move to archive</string>
+    <string name="sheet_archived">“%1$s” moved to the archive</string>
+    <string name="archive_empty">The archive is empty</string>
+    <string name="archive_empty_hint">Deleted sheets are kept here and can be restored.</string>
+    <string name="archive_restore">Restore</string>
+    <string name="archive_delete_forever">Delete for good</string>
+    <string name="archive_clear">Empty archive</string>
+    <string name="archive_clear_title">Empty the archive?</string>
+    <string name="archive_clear_text">All sheets in the archive and their rows will be deleted for good. This cannot be undone.</string>
+    <string name="archive_deleted_on">Deleted %1$s</string>
+    <string name="archive_until">kept until %1$s</string>
+    <string name="archive_section">Archive</string>
+    <string name="archive_keep">Keep deleted sheets</string>
+    <string name="archive_keep_forever">Always</string>
+    <string name="archive_restored">“%1$s” restored</string>
+    <plurals name="archive_after_days">
+        <item quantity="one">Archived sheets are deleted for good after %d day.</item>
+        <item quantity="other">Archived sheets are deleted for good after %d days.</item>
+    </plurals>
+    <plurals name="days_short">
+        <item quantity="one">%d day</item>
+        <item quantity="other">%d days</item>
+    </plurals>
 </resources>

@@ -4,6 +4,7 @@ import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -42,13 +43,16 @@ class MigrationTest {
         }
 
         val room = Room.databaseBuilder(context, AppDatabase::class.java, "mig.db")
-            .addMigrations(AppDatabase.MIGRATION_1_2).allowMainThreadQueries().build()
+            .addMigrations(AppDatabase.MIGRATION_1_2, AppDatabase.MIGRATION_2_3).allowMainThreadQueries().build()
         val repo = SheetRepository(room)
         val sheet = runBlocking { repo.getSheet(1) }!!
         assertEquals("Old", sheet.name)
         assertFalse(sheet.countMode)
         assertEquals(null, sheet.countKeyColumnId)
         assertEquals(1, runBlocking { repo.getColumns(1) }.size)
+        // v3: old sheets are not in the archive.
+        assertEquals(null, sheet.archivedAt)
+        assertEquals(listOf(1L), runBlocking { repo.observeSheets().first() }.map { it.id })
         room.close()
     }
 }

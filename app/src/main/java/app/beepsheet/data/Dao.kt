@@ -12,10 +12,27 @@ interface SheetDao {
     @Query(
         """SELECT s.id, s.name, s.createdAt, s.updatedAt,
            (SELECT COUNT(*) FROM data_rows r WHERE r.sheetId = s.id) AS rowCount,
-           (SELECT COUNT(*) FROM columns c WHERE c.sheetId = s.id) AS columnCount
-           FROM sheets s ORDER BY s.updatedAt DESC"""
+           (SELECT COUNT(*) FROM columns c WHERE c.sheetId = s.id) AS columnCount, s.archivedAt
+           FROM sheets s WHERE s.archivedAt IS NULL ORDER BY s.updatedAt DESC"""
     )
     fun observeSheets(): Flow<List<SheetSummary>>
+
+    @Query(
+        """SELECT s.id, s.name, s.createdAt, s.updatedAt,
+           (SELECT COUNT(*) FROM data_rows r WHERE r.sheetId = s.id) AS rowCount,
+           (SELECT COUNT(*) FROM columns c WHERE c.sheetId = s.id) AS columnCount, s.archivedAt
+           FROM sheets s WHERE s.archivedAt IS NOT NULL ORDER BY s.archivedAt DESC"""
+    )
+    fun observeArchive(): Flow<List<SheetSummary>>
+
+    @Query("UPDATE sheets SET archivedAt = :time WHERE id = :id")
+    suspend fun setArchived(id: Long, time: Long?)
+
+    @Query("DELETE FROM sheets WHERE archivedAt IS NOT NULL AND archivedAt < :before")
+    suspend fun purgeArchive(before: Long): Int
+
+    @Query("DELETE FROM sheets WHERE archivedAt IS NOT NULL")
+    suspend fun emptyArchive()
 
     @Query("SELECT * FROM sheets WHERE id = :id")
     suspend fun getSheet(id: Long): SheetEntity?

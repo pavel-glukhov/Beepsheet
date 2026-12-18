@@ -74,7 +74,21 @@ class SheetRepository(private val db: AppDatabase, private val clock: () -> Long
             id
         }
 
+    /** Deletes a sheet and all its rows for good. */
     suspend fun deleteSheet(id: Long) = dao.deleteSheet(id)
+
+    fun observeArchive(): Flow<List<SheetSummary>> = dao.observeArchive()
+
+    /** "Delete" in the sheet list: the sheet moves to the archive and can be restored. */
+    suspend fun archiveSheet(id: Long) = dao.setArchived(id, clock())
+
+    suspend fun restoreSheet(id: Long) = dao.setArchived(id, null)
+
+    suspend fun emptyArchive() = dao.emptyArchive()
+
+    /** Deletes sheets archived more than [days] days ago; 0 keeps them forever. */
+    suspend fun purgeArchive(days: Int): Int =
+        if (days <= 0) 0 else dao.purgeArchive(clock() - days * 24L * 60 * 60 * 1000)
 
     /** Pins or unpins a field right from the data form. */
     suspend fun setPinned(columnId: Long, pinned: Boolean) = dao.setPinned(columnId, pinned)

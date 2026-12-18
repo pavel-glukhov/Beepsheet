@@ -180,4 +180,36 @@
     <string name="scan_photo">Снять и найти</string>
     <string name="high_resolution">Повышенное разрешение камеры</string>
     <string name="high_resolution_desc">Для мелких и плотных кодов, например S/N на коробках. На слабых телефонах распознавание может замедлиться.</string>
+    <string name="archive_title">Архив</string>
+    <string name="archive_explain_title">Лист уйдёт в архив</string>
+    <string name="archive_explain_text">«%1$s» можно будет вернуть из архива: значок с коробкой вверху списка листов.</string>
+    <string name="archive_forever">Листы хранятся в архиве, пока вы их не удалите.</string>
+    <string name="archive_change_hint">Срок можно изменить в настройках.</string>
+    <string name="archive_move">В архив</string>
+    <string name="sheet_archived">«%1$s» перемещён в архив</string>
+    <string name="archive_empty">Архив пуст</string>
+    <string name="archive_empty_hint">Здесь хранятся удалённые листы, их можно вернуть.</string>
+    <string name="archive_restore">Вернуть</string>
+    <string name="archive_delete_forever">Удалить навсегда</string>
+    <string name="archive_clear">Очистить архив</string>
+    <string name="archive_clear_title">Очистить архив?</string>
+    <string name="archive_clear_text">Все листы в архиве и их строки будут удалены навсегда. Отменить это нельзя.</string>
+    <string name="archive_deleted_on">Удалён %1$s</string>
+    <string name="archive_until">хранится до %1$s</string>
+    <string name="archive_section">Архив</string>
+    <string name="archive_keep">Хранить удалённые листы</string>
+    <string name="archive_keep_forever">Всегда</string>
+    <string name="archive_restored">«%1$s» возвращён</string>
+    <plurals name="archive_after_days">
+        <item quantity="one">Через %d день лист удаляется из архива навсегда.</item>
+        <item quantity="few">Через %d дня лист удаляется из архива навсегда.</item>
+        <item quantity="many">Через %d дней лист удаляется из архива навсегда.</item>
+        <item quantity="other">Через %d дня лист удаляется из архива навсегда.</item>
+    </plurals>
+    <plurals name="days_short">
+        <item quantity="one">%d день</item>
+        <item quantity="few">%d дня</item>
+        <item quantity="many">%d дней</item>
+        <item quantity="other">%d дня</item>
+    </plurals>
 </resources>

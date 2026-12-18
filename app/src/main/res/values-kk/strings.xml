@@ -166,4 +166,32 @@
     <string name="scan_photo">Түсіріп табу</string>
     <string name="high_resolution">Камераның жоғары ажыратымдылығы</string>
     <string name="high_resolution_desc">Ұсақ әрі тығыз кодтар үшін, мысалы қораптағы S/N. Әлсіз телефондарда тану баяулауы мүмкін.</string>
+    <string name="archive_title">Мұрағат</string>
+    <string name="archive_explain_title">Парақ мұрағатқа жіберіледі</string>
+    <string name="archive_explain_text">«%1$s» парағын мұрағаттан қайтаруға болады: парақтар тізімінің жоғарғы жағындағы қорап белгісі.</string>
+    <string name="archive_forever">Парақтар сіз жоймайынша мұрағатта сақталады.</string>
+    <string name="archive_change_hint">Мерзімді баптауларда өзгертуге болады.</string>
+    <string name="archive_move">Мұрағатқа</string>
+    <string name="sheet_archived">«%1$s» мұрағатқа жіберілді</string>
+    <string name="archive_empty">Мұрағат бос</string>
+    <string name="archive_empty_hint">Жойылған парақтар осында сақталады, оларды қайтаруға болады.</string>
+    <string name="archive_restore">Қайтару</string>
+    <string name="archive_delete_forever">Біржола жою</string>
+    <string name="archive_clear">Мұрағатты тазалау</string>
+    <string name="archive_clear_title">Мұрағатты тазалау керек пе?</string>
+    <string name="archive_clear_text">Мұрағаттағы барлық парақ пен олардың жолдары біржола жойылады. Бұл әрекетті қайтару мүмкін емес.</string>
+    <string name="archive_deleted_on">Жойылды: %1$s</string>
+    <string name="archive_until">%1$s дейін сақталады</string>
+    <string name="archive_section">Мұрағат</string>
+    <string name="archive_keep">Жойылған парақтарды сақтау</string>
+    <string name="archive_keep_forever">Әрқашан</string>
+    <string name="archive_restored">«%1$s» қайтарылды</string>
+    <plurals name="archive_after_days">
+        <item quantity="one">Мұрағаттағы парақ %d күннен кейін біржола жойылады.</item>
+        <item quantity="other">Мұрағаттағы парақ %d күннен кейін біржола жойылады.</item>
+    </plurals>
+    <plurals name="days_short">
+        <item quantity="one">%d күн</item>
+        <item quantity="other">%d күн</item>
+    </plurals>
 </resources>

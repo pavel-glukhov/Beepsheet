@@ -14,6 +14,8 @@ object UiFormat {
     private val dateOnly: DateFormat get() = DateFormat.getDateInstance(DateFormat.MEDIUM).apply { timeZone = TimeZone.getTimeZone("UTC") }
 
     fun dateTime(epochMillis: Long): String = dateTime.format(Date(epochMillis))
+    /** A day in the user's time zone, e.g. for archive dates. */
+    fun day(epochMillis: Long): String = DateFormat.getDateInstance(DateFormat.SHORT).format(Date(epochMillis))
     fun dateTimeSeconds(epochMillis: Long): String = dateTimeSec.format(Date(epochMillis))
 
     /** A stored "yyyy-MM-dd" date in the user's locale; anything unparsable is shown as is. */

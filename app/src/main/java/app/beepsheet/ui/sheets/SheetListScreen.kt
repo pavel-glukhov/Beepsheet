@@ -21,6 +21,7 @@ import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.Inventory2
 import androidx.compose.material.icons.outlined.FileUpload
 import androidx.compose.material.icons.outlined.QrCode2
 import androidx.compose.material.icons.outlined.Settings
@@ -35,6 +36,10 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -63,6 +68,7 @@ import app.beepsheet.ui.common.ExportDialog
 import app.beepsheet.ui.common.FitText
 import app.beepsheet.ui.common.IconBadge
 import app.beepsheet.ui.common.UiFormat
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -73,18 +79,42 @@ fun SheetListScreen(
     onEditStructure: (Long) -> Unit,
     onDuplicate: (Long) -> Unit,
     onSettings: () -> Unit,
+    onArchive: () -> Unit = {},
 ) {
-    val repo = LocalContext.current.app.repository
+    val context = LocalContext.current
+    val repo = context.app.repository
+    val settings = context.app.settings
+    val settingsState by settings.state.collectAsStateWithLifecycle()
+    val snackbar = remember { SnackbarHostState() }
     val sheets by remember { repo.observeSheets() }.collectAsStateWithLifecycle(initialValue = null)
     val scope = rememberCoroutineScope()
     var toDelete by remember { mutableStateOf<SheetSummary?>(null) }
     var toExport by remember { mutableStateOf<SheetSummary?>(null) }
+
+    /** Moves the sheet to the archive and offers Undo for 5 seconds. */
+    fun archive(sheet: SheetSummary) {
+        scope.launch {
+            repo.archiveSheet(sheet.id)
+            snackbar.currentSnackbarData?.dismiss()
+            val timer = launch { delay(5000); snackbar.currentSnackbarData?.dismiss() }
+            val result = snackbar.showSnackbar(
+                message = context.getString(R.string.sheet_archived, sheet.name),
+                actionLabel = context.getString(R.string.undo),
+                duration = SnackbarDuration.Indefinite,
+            )
+            timer.cancel()
+            if (result == SnackbarResult.ActionPerformed) repo.restoreSheet(sheet.id)
+        }
+    }
 
     Scaffold(
         topBar = {
             TopAppBar(
                 title = { Text(stringResource(R.string.sheets_title), style = MaterialTheme.typography.headlineSmall) },
                 actions = {
+                    IconButton(onClick = onArchive) {
+                        Icon(Icons.Outlined.Inventory2, stringResource(R.string.archive_title))
+                    }
                     IconButton(onClick = onSettings) {
                         Icon(Icons.Outlined.Settings, stringResource(R.string.action_settings))
                     }
@@ -92,6 +122,7 @@ fun SheetListScreen(
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface),
             )
         },
+        snackbarHost = { SnackbarHost(snackbar) },
         floatingActionButton = {
             FloatingActionButton(
                 onClick = onCreate,
@@ -119,7 +150,7 @@ fun SheetListScreen(
                         onEditStructure = { onEditStructure(sheet.id) },
                         onDuplicate = { onDuplicate(sheet.id) },
                         onExport = { toExport = sheet },
-                        onDelete = { toDelete = sheet },
+                        onDelete = { if (settingsState.archiveExplained) archive(sheet) else toDelete = sheet },
                     )
                 }
             }
@@ -127,16 +158,26 @@ fun SheetListScreen(
     }
 
     toDelete?.let { sheet ->
+        // The first time only: explain where deleted sheets go and for how long.
+        val days = settingsState.archiveDays
         AlertDialog(
             onDismissRequest = { toDelete = null },
-            icon = { Icon(Icons.Outlined.Delete, null, tint = MaterialTheme.colorScheme.error) },
-            title = { Text(stringResource(R.string.delete_sheet_title)) },
-            text = { Text(stringResource(R.string.delete_sheet_text, sheet.name), textAlign = TextAlign.Center) },
+            icon = { Icon(Icons.Outlined.Inventory2, null) },
+            title = { Text(stringResource(R.string.archive_explain_title)) },
+            text = {
+                Text(
+                    stringResource(R.string.archive_explain_text, sheet.name) + " " +
+                        (if (days > 0) pluralStringResource(R.plurals.archive_after_days, days, days) else stringResource(R.string.archive_forever)) +
+                        " " + stringResource(R.string.archive_change_hint),
+                    textAlign = TextAlign.Center,
+                )
+            },
             confirmButton = {
                 TextButton(onClick = {
-                    scope.launch { repo.deleteSheet(sheet.id) }
+                    settings.update { it.copy(archiveExplained = true) }
+                    archive(sheet)
                     toDelete = null
-                }) { FitText(stringResource(R.string.delete), color = MaterialTheme.colorScheme.error) }
+                }) { FitText(stringResource(R.string.archive_move)) }
             },
             dismissButton = { TextButton(onClick = { toDelete = null }) { FitText(stringResource(R.string.cancel)) } },
         )

@@ -58,6 +58,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
@@ -146,6 +147,38 @@ fun SettingsScreen(onBack: () -> Unit) {
                 RowDivider()
                 SwitchRow(stringResource(R.string.high_resolution), stringResource(R.string.high_resolution_desc), s.highResolution) { v ->
                     settings.update { it.copy(highResolution = v) }
+                }
+            }
+
+            Spacer(Modifier.height(18.dp))
+            SectionTitle(stringResource(R.string.archive_section))
+            SectionCard {
+                Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
+                    Text(stringResource(R.string.archive_keep), style = MaterialTheme.typography.bodyMedium)
+                    Text(
+                        if (s.archiveDays > 0) pluralStringResource(R.plurals.archive_after_days, s.archiveDays, s.archiveDays)
+                        else stringResource(R.string.archive_forever),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    val options = listOf(7, 30, 90, 0)
+                    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                        options.forEachIndexed { i, d ->
+                            SegmentedButton(
+                                selected = s.archiveDays == d,
+                                onClick = { settings.update { it.copy(archiveDays = d) } },
+                                shape = SegmentedButtonDefaults.itemShape(i, options.size),
+                                icon = {},
+                                label = {
+                                    FitText(
+                                        if (d > 0) pluralStringResource(R.plurals.days_short, d, d) else stringResource(R.string.archive_keep_forever),
+                                        style = MaterialTheme.typography.labelLarge,
+                                    )
+                                },
+                            )
+                        }
+                    }
                 }
             }
 

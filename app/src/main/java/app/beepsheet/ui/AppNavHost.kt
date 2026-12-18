@@ -9,6 +9,7 @@ import androidx.navigation.navArgument
 import app.beepsheet.ui.data.DataEntryScreen
 import app.beepsheet.ui.editor.SheetEditorScreen
 import app.beepsheet.ui.settings.SettingsScreen
+import app.beepsheet.ui.sheets.ArchiveScreen
 import app.beepsheet.ui.sheets.SheetListScreen
 
 @Composable
@@ -22,7 +23,11 @@ fun AppNavHost() {
                 onEditStructure = { nav.navigate("editor?sheetId=$it") },
                 onDuplicate = { nav.navigate("editor?copyFrom=$it") },
                 onSettings = { nav.navigate("settings") },
+                onArchive = { nav.navigate("archive") },
             )
+        }
+        composable("archive") {
+            ArchiveScreen(onBack = { nav.popBackStack() })
         }
         composable(
             "editor?sheetId={sheetId}&copyFrom={copyFrom}",

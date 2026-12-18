@@ -170,4 +170,34 @@
     <string name="scan_photo">Photo et recherche</string>
     <string name="high_resolution">Résolution caméra élevée</string>
     <string name="high_resolution_desc">Pour les petits codes denses, comme les numéros de série sur les boîtes. La lecture peut ralentir sur les téléphones modestes.</string>
+    <string name="archive_title">Archives</string>
+    <string name="archive_explain_title">La feuille va aux archives</string>
+    <string name="archive_explain_text">« %1$s » pourra être restaurée depuis les archives : l’icône de boîte en haut de la liste des feuilles.</string>
+    <string name="archive_forever">Les feuilles restent aux archives jusqu’à ce que vous les supprimiez.</string>
+    <string name="archive_change_hint">Vous pouvez modifier ce délai dans les paramètres.</string>
+    <string name="archive_move">Archiver</string>
+    <string name="sheet_archived">« %1$s » déplacée aux archives</string>
+    <string name="archive_empty">Les archives sont vides</string>
+    <string name="archive_empty_hint">Les feuilles supprimées sont conservées ici et peuvent être restaurées.</string>
+    <string name="archive_restore">Restaurer</string>
+    <string name="archive_delete_forever">Supprimer définitivement</string>
+    <string name="archive_clear">Vider les archives</string>
+    <string name="archive_clear_title">Vider les archives ?</string>
+    <string name="archive_clear_text">Toutes les feuilles archivées et leurs lignes seront supprimées définitivement. Action irréversible.</string>
+    <string name="archive_deleted_on">Supprimée le %1$s</string>
+    <string name="archive_until">conservée jusqu’au %1$s</string>
+    <string name="archive_section">Archives</string>
+    <string name="archive_keep">Conserver les feuilles supprimées</string>
+    <string name="archive_keep_forever">Toujours</string>
+    <string name="archive_restored">« %1$s » restaurée</string>
+    <plurals name="archive_after_days">
+        <item quantity="one">Les feuilles archivées sont supprimées définitivement après %d jour.</item>
+        <item quantity="many">Les feuilles archivées sont supprimées définitivement après %d jours.</item>
+        <item quantity="other">Les feuilles archivées sont supprimées définitivement après %d jours.</item>
+    </plurals>
+    <plurals name="days_short">
+        <item quantity="one">%d jour</item>
+        <item quantity="many">%d jours</item>
+        <item quantity="other">%d jours</item>
+    </plurals>
 </resources>

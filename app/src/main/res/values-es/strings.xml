@@ -170,4 +170,34 @@
     <string name="scan_photo">Foto y buscar</string>
     <string name="high_resolution">Resolución de cámara alta</string>
     <string name="high_resolution_desc">Para códigos pequeños y densos, como números de serie en cajas. En teléfonos modestos la lectura puede ser más lenta.</string>
+    <string name="archive_title">Archivo</string>
+    <string name="archive_explain_title">La hoja va al archivo</string>
+    <string name="archive_explain_text">«%1$s» se podrá restaurar desde el archivo: el icono de caja arriba de la lista de hojas.</string>
+    <string name="archive_forever">Las hojas se guardan en el archivo hasta que las elimines.</string>
+    <string name="archive_change_hint">Puedes cambiar el plazo en Ajustes.</string>
+    <string name="archive_move">Archivar</string>
+    <string name="sheet_archived">«%1$s» movida al archivo</string>
+    <string name="archive_empty">El archivo está vacío</string>
+    <string name="archive_empty_hint">Aquí se guardan las hojas eliminadas y se pueden restaurar.</string>
+    <string name="archive_restore">Restaurar</string>
+    <string name="archive_delete_forever">Eliminar para siempre</string>
+    <string name="archive_clear">Vaciar archivo</string>
+    <string name="archive_clear_title">¿Vaciar el archivo?</string>
+    <string name="archive_clear_text">Todas las hojas del archivo y sus filas se eliminarán para siempre. No se puede deshacer.</string>
+    <string name="archive_deleted_on">Eliminada el %1$s</string>
+    <string name="archive_until">se guarda hasta el %1$s</string>
+    <string name="archive_section">Archivo</string>
+    <string name="archive_keep">Guardar hojas eliminadas</string>
+    <string name="archive_keep_forever">Siempre</string>
+    <string name="archive_restored">«%1$s» restaurada</string>
+    <plurals name="archive_after_days">
+        <item quantity="one">Las hojas archivadas se eliminan para siempre tras %d día.</item>
+        <item quantity="many">Las hojas archivadas se eliminan para siempre tras %d días.</item>
+        <item quantity="other">Las hojas archivadas se eliminan para siempre tras %d días.</item>
+    </plurals>
+    <plurals name="days_short">
+        <item quantity="one">%d día</item>
+        <item quantity="many">%d días</item>
+        <item quantity="other">%d días</item>
+    </plurals>
 </resources>
