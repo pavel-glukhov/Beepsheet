@@ -7,25 +7,10 @@
 *A free, offline Android app that scans QR codes and barcodes into spreadsheets you design, and exports them to CSV or Excel. No ads, no tracking, no internet permission. Available in English, Russian, French, Spanish and Kazakh.*
 
 <p align="center">
-  <img src="docs/screenshots/list.png" width="200" alt="Список листов">
-  <img src="docs/screenshots/data.png" width="200" alt="Ввод данных">
-  <img src="docs/screenshots/editor.png" width="200" alt="Конструктор листа">
-  <img src="docs/screenshots/settings.png" width="200" alt="Настройки">
-</p>
-<p align="center">
-  <img src="docs/screenshots/export.png" width="200" alt="Экспорт">
-  <img src="docs/screenshots/duplicate.png" width="200" alt="Повтор в уникальной колонке">
-  <img src="docs/screenshots/data_dark.png" width="200" alt="Тёмная тема">
-</p>
-<p align="center">
-  <img src="docs/screenshots/counting.png" width="200" alt="Режим подсчёта">
-  <img src="docs/screenshots/autoexport.png" width="200" alt="Автоэкспорт в папку">
-</p>
-<p align="center">
+  <img src="docs/screenshots/data.png" width="200" alt="Ввод данных и таблица">
   <img src="docs/screenshots/fields.png" width="200" alt="Закреплённое поле, список и Да/Нет">
-  <img src="docs/screenshots/list_type.png" width="200" alt="Варианты колонки-списка">
-  <img src="docs/screenshots/search.png" width="200" alt="Поиск по строкам">
   <img src="docs/screenshots/chooser.png" width="200" alt="Выбор кода, когда в кадре несколько">
+  <img src="docs/screenshots/search.png" width="200" alt="Поиск по строкам">
 </p>
 
 ---
@@ -162,8 +147,6 @@
 Имя файла собирается как `<лист>_<ГГГГ-ММ-ДД_ччмм>.csv` или `.xlsx`. Файл можно сохранить в любую папку через системный диалог или отправить через «Поделиться».
 
 Если в таблице включён поиск, в окне экспорта появляется выбор: **только найденные строки** (выбрано по умолчанию) или **все строки**. Строки выгружаются в порядке создания. Автоэкспорт в папку всегда пишет весь лист.
-
-<p align="center"><img src="docs/screenshots/export_found.png" width="200" alt="Экспорт только найденных строк"></p>
 
 ### Автоэкспорт в папку
 - Включается в настройках. Выберите любую папку через системный диалог: память телефона, SD-карту или папку, которую синхронизирует Nextcloud, Google Drive, Syncthing или другой клиент. Так данные попадают на ваш сервер, а у самого приложения по-прежнему нет доступа в интернет.
