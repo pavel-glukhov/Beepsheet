@@ -1,6 +1,7 @@
 package app.beepsheet.ui.data
 
 import android.widget.Toast
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -36,6 +37,9 @@ import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.SelectAll
+import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.FileUpload
 import androidx.compose.material.icons.filled.Fingerprint
@@ -94,6 +98,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.pluralStringResource
@@ -152,17 +159,18 @@ fun DataEntryScreen(sheetId: Long, onBack: () -> Unit, onEditStructure: () -> Un
                 DataEvent.Alert -> feedback.error(s.sound, s.vibration)
                 DataEvent.RowSaved -> Unit
                 is DataEvent.Message -> Toast.makeText(context, e.text, Toast.LENGTH_SHORT).show()
-                is DataEvent.RowDeleted -> scope.launch {
+                is DataEvent.RowsDeleted -> scope.launch {
                     snackbar.currentSnackbarData?.dismiss()
                     // Undo is offered for 5 seconds.
                     val timer = launch { delay(5000); snackbar.currentSnackbarData?.dismiss() }
                     val result = snackbar.showSnackbar(
-                        message = context.getString(R.string.row_deleted, e.number),
+                        message = if (e.rows.size == 1) context.getString(R.string.row_deleted, e.number)
+                        else context.resources.getQuantityString(R.plurals.rows_deleted, e.rows.size, e.rows.size),
                         actionLabel = context.getString(R.string.undo),
                         duration = SnackbarDuration.Indefinite,
                     )
                     timer.cancel()
-                    if (result == SnackbarResult.ActionPerformed) vm.undoDelete(e.row)
+                    if (result == SnackbarResult.ActionPerformed) vm.undoDelete(e.rows)
                 }
                 is DataEvent.Counted -> if (!vm.state.value.scannerOpen) scope.launch {
                     snackbar.currentSnackbarData?.dismiss()
@@ -181,11 +189,13 @@ fun DataEntryScreen(sheetId: Long, onBack: () -> Unit, onEditStructure: () -> Un
         }
     }
 
+    BackHandler(enabled = state.selecting && !state.scannerOpen) { vm.clearSelection() }
+
     Box(Modifier.fillMaxSize()) {
         Scaffold(
             containerColor = MaterialTheme.colorScheme.surface,
             topBar = {
-                TopAppBar(
+                if (state.selecting) SelectionBar(state, vm) else TopAppBar(
                     title = {
                         Column {
                             Text(state.sheetName, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -256,6 +266,33 @@ fun DataEntryScreen(sheetId: Long, onBack: () -> Unit, onEditStructure: () -> Un
     }
 
     if (exportOpen) ExportDialog(sheetId, state.sheetName, state.filteredIds, state.totalRows) { exportOpen = false }
+}
+
+/** Top bar of selection mode: rows are only marked here; deleting takes the trash button. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SelectionBar(state: DataUiState, vm: DataEntryViewModel) {
+    val count = state.selectedIds.size
+    TopAppBar(
+        title = {
+            Text(
+                pluralStringResource(R.plurals.rows_selected, count, count),
+                style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            )
+        },
+        navigationIcon = {
+            IconButton(onClick = vm::clearSelection) { Icon(Icons.Filled.Close, stringResource(R.string.selection_clear)) }
+        },
+        actions = {
+            IconButton(onClick = vm::toggleSelectAll) {
+                Icon(Icons.Filled.SelectAll, stringResource(R.string.select_all), Modifier.size(22.dp))
+            }
+            IconButton(onClick = vm::deleteSelected) {
+                Icon(Icons.Outlined.Delete, stringResource(R.string.delete), tint = MaterialTheme.colorScheme.error)
+            }
+        },
+        colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
+    )
 }
 
 @Composable
@@ -557,6 +594,8 @@ private fun RowsTable(state: DataUiState, vm: DataEntryViewModel, cellText: Cell
     val stripe = MaterialTheme.colorScheme.surfaceContainerLow
     val plain = MaterialTheme.colorScheme.surfaceContainerLowest
     val selectedBg = MaterialTheme.colorScheme.primaryContainer
+    val markedBg = MaterialTheme.colorScheme.secondaryContainer
+    val haptic = LocalHapticFeedback.current
     val grid = MaterialTheme.colorScheme.outlineVariant
 
     Surface(
@@ -594,7 +633,9 @@ private fun RowsTable(state: DataUiState, vm: DataEntryViewModel, cellText: Cell
             LazyColumn(Modifier.width(totalWidth).fillMaxHeight(), state = listState) {
                 stickyHeader { HeaderRow(state, vm, totalWidth) }
                 itemsIndexed(state.displayed, key = { _, r -> r.row.id }) { index, r ->
+                    val marked = r.row.id in state.selectedIds
                     val bg = when {
+                        marked -> markedBg
                         r.row.id == state.editingRowId -> selectedBg
                         index % 2 == 1 -> stripe
                         else -> plain
@@ -604,13 +645,21 @@ private fun RowsTable(state: DataUiState, vm: DataEntryViewModel, cellText: Cell
                             .width(totalWidth)
                             .height(RowHeight)
                             .background(bg)
+                            .testTag("row")
                             .combinedClickable(
-                                onClick = { vm.startEdit(r.row.id) },
-                                onLongClick = { vm.deleteRow(r.row.id) },
+                                onClick = { if (state.selecting) vm.toggleSelected(r.row.id) else vm.startEdit(r.row.id) },
+                                onLongClick = {
+                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    vm.toggleSelected(r.row.id)
+                                },
                             ),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Text(
+                        if (marked) {
+                            Box(Modifier.width(NumberColumnWidth).padding(horizontal = 8.dp), contentAlignment = Alignment.CenterEnd) {
+                                Icon(Icons.Filled.CheckCircle, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.primary)
+                            }
+                        } else Text(
                             r.number.toString(),
                             Modifier.width(NumberColumnWidth).padding(horizontal = 8.dp),
                             color = MaterialTheme.colorScheme.outline,

@@ -84,7 +84,7 @@
     <string name="formats_2d">2D кодтар</string>
     <string name="formats_1d">Штрихкодтар (1D)</string>
     <string name="about_offline">Интернетсіз жұмыс істейді. Жарнамасыз, бақылаусыз, INTERNET рұқсаты жоқ.</string>
-    <string name="table_hint">Өзгерту үшін жолды түртіңіз, жою үшін басып тұрыңыз</string>
+    <string name="table_hint">Өзгерту үшін жолды түртіңіз, белгілеу үшін басып тұрыңыз</string>
     <string name="scan_step">%1$d / %2$d</string>
     <string name="save_to_file_short">Файлға</string>
     <plurals name="rows_count">
@@ -152,4 +152,14 @@
     <string name="choose_code_hint">«%1$s» үшін керегін басыңыз</string>
     <string name="choose_many">Кадрда бірнеше код</string>
     <string name="choose_many_desc">Кадр тоқтайды, керек кодты түртіп таңдайсыз. Өшірулі болса — ортаға жақын код алынады.</string>
+    <string name="selection_clear">Белгілеуді алу</string>
+    <string name="select_all">Барлығын белгілеу</string>
+    <plurals name="rows_selected">
+        <item quantity="one">%d таңдалды</item>
+        <item quantity="other">%d таңдалды</item>
+    </plurals>
+    <plurals name="rows_deleted">
+        <item quantity="one">%d жол жойылды</item>
+        <item quantity="other">%d жол жойылды</item>
+    </plurals>
 </resources>

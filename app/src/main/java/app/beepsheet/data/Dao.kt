@@ -72,6 +72,9 @@ interface SheetDao {
     @Query("DELETE FROM data_rows WHERE id = :id")
     suspend fun deleteRow(id: Long)
 
+    @Query("DELETE FROM data_rows WHERE id IN (:ids)")
+    suspend fun deleteRows(ids: List<Long>)
+
     @Query("SELECT * FROM data_rows WHERE sheetId = :sheetId ORDER BY id")
     suspend fun getRows(sheetId: Long): List<RowEntity>
 

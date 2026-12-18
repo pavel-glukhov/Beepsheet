@@ -84,7 +84,10 @@ data class DataUiState(
     val countQtyId: Long? = null,
     /** Result of the last counting scan, shown on the scanner. */
     val countFeedback: CountFeedback? = null,
+    /** Rows picked with a long press; non-empty means the table is in selection mode. */
+    val selectedIds: Set<Long> = emptySet(),
 ) {
+    val selecting get() = selectedIds.isNotEmpty()
     /** Counting is on and both of its columns still exist. */
     val countActive get() = countMode && columns.any { it.id == countKeyId } && columns.any { it.id == countQtyId }
     val scannerOpen get() = scanQueue.isNotEmpty()
@@ -105,7 +108,8 @@ sealed interface DataEvent {
     data object ScanAccepted : DataEvent
     data object Alert : DataEvent
     data object RowSaved : DataEvent
-    data class RowDeleted(val row: RowData, val number: Int) : DataEvent
+    /** [rows] are in creation order; [number] is the row number when a single row was deleted. */
+    data class RowsDeleted(val rows: List<RowData>, val number: Int) : DataEvent
     data class Message(@StringRes val text: Int) : DataEvent
     /** A counting scan or save; [before] is null when a new row was created. */
     data class Counted(val before: RowData?, val after: RowData, val number: Int, val total: String) : DataEvent
@@ -467,29 +471,51 @@ class DataEntryViewModel(
         resort()
     }
 
-    fun deleteRow(rowId: Long) {
-        val row = rows.firstOrNull { it.id == rowId } ?: return
-        val number = numbers[rowId] ?: 0
+    // ----- selection and delete -----
+
+    /** Long press: starts selection mode, or adds/removes the row when it is already on. */
+    fun toggleSelected(rowId: Long) = _state.update {
+        val sel = it.selectedIds
+        it.copy(selectedIds = if (rowId in sel) sel - rowId else sel + rowId)
+    }
+
+    /** Selects every row on screen (all found rows while searching), or clears when all are selected. */
+    fun toggleSelectAll() = _state.update { s ->
+        val visible = s.displayed.mapTo(HashSet()) { it.row.id }
+        s.copy(selectedIds = if (s.selectedIds.containsAll(visible)) emptySet() else visible)
+    }
+
+    fun clearSelection() = _state.update { it.copy(selectedIds = emptySet()) }
+
+    fun deleteSelected() {
+        val ids = _state.value.selectedIds
+        val picked = rows.filter { it.id in ids }
+        _state.update { it.copy(selectedIds = emptySet()) }
+        if (picked.isEmpty()) return
+        val number = if (picked.size == 1) numbers[picked[0].id] ?: 0 else 0
         viewModelScope.launch {
-            repo.deleteRow(sheetId, rowId)
+            repo.deleteRows(sheetId, picked.map { it.id })
             listener?.changed(sheetId)
-            if (_state.value.editingRowId == rowId) cancelEdit()
-            setRows(rows.filterNot { it.id == rowId })
-            _events.emit(DataEvent.RowDeleted(row, number))
+            if (_state.value.editingRowId in ids) cancelEdit()
+            setRows(rows.filterNot { it.id in ids })
+            _events.emit(DataEvent.RowsDeleted(picked, number))
         }
     }
 
-    fun undoDelete(row: RowData) {
+    fun undoDelete(deleted: List<RowData>) {
         viewModelScope.launch {
-            repo.restoreRow(sheetId, row, _state.value.columns.map { it.id }.toSet())
+            repo.restoreRows(sheetId, deleted, _state.value.columns.map { it.id }.toSet())
             listener?.changed(sheetId)
-            setRows((rows + row).sortedBy { it.id })
+            setRows((rows + deleted).sortedBy { it.id })
         }
     }
 
     private fun setRows(newRows: List<RowData>) {
         rows = newRows
         numbers = HashMap<Long, Int>(newRows.size * 2).apply { newRows.forEachIndexed { i, r -> put(r.id, i + 1) } }
+        if (_state.value.selectedIds.any { it !in numbers }) {
+            _state.update { s -> s.copy(selectedIds = s.selectedIds.filterTo(HashSet()) { it in numbers }) }
+        }
         resort()
     }
 

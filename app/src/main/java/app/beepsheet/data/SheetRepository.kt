@@ -110,17 +110,21 @@ class SheetRepository(private val db: AppDatabase, private val clock: () -> Long
             row.copy(updatedAt = now, values = clean)
         }
 
-    suspend fun deleteRow(sheetId: Long, rowId: Long) = db.withTransaction {
-        dao.deleteRow(rowId)
+    suspend fun deleteRow(sheetId: Long, rowId: Long) = deleteRows(sheetId, listOf(rowId))
+
+    suspend fun deleteRows(sheetId: Long, rowIds: List<Long>) = db.withTransaction {
+        rowIds.chunked(500).forEach { dao.deleteRows(it) }
         dao.touchSheet(sheetId, clock())
     }
 
-    /** Undo of a delete: puts the row back with its original id and dates. */
-    suspend fun restoreRow(sheetId: Long, row: RowData, validColumns: Set<Long>) = db.withTransaction {
-        dao.insertRow(RowEntity(row.id, sheetId, row.createdAt, row.updatedAt))
-        dao.insertCells(
-            row.values.filterKeys { it in validColumns }.map { CellEntity(row.id, it.key, it.value) }
-        )
+    /** Undo of a delete: puts the rows back with their original ids and dates. */
+    suspend fun restoreRows(sheetId: Long, rows: List<RowData>, validColumns: Set<Long>) = db.withTransaction {
+        for (row in rows) {
+            dao.insertRow(RowEntity(row.id, sheetId, row.createdAt, row.updatedAt))
+            dao.insertCells(
+                row.values.filterKeys { it in validColumns }.map { CellEntity(row.id, it.key, it.value) }
+            )
+        }
         dao.touchSheet(sheetId, clock())
     }
 }

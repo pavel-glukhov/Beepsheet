@@ -95,7 +95,7 @@
     <string name="formats_2d">2D codes</string>
     <string name="formats_1d">1D barcodes</string>
     <string name="about_offline">Works offline. No ads, no tracking, no internet permission.</string>
-    <string name="table_hint">Tap a row to edit, hold to delete</string>
+    <string name="table_hint">Tap a row to edit, hold to select</string>
     <string name="scan_step">%1$d of %2$d</string>
     <plurals name="columns_count">
         <item quantity="one">%d column</item>
@@ -159,4 +159,14 @@
     <string name="choose_code_hint">Tap the one for “%1$s”</string>
     <string name="choose_many">Several codes in view</string>
     <string name="choose_many_desc">Freeze the frame and tap the right code. Off: take the code nearest the centre.</string>
+    <string name="selection_clear">Clear selection</string>
+    <string name="select_all">Select all</string>
+    <plurals name="rows_selected">
+        <item quantity="one">%d selected</item>
+        <item quantity="other">%d selected</item>
+    </plurals>
+    <plurals name="rows_deleted">
+        <item quantity="one">%d row deleted</item>
+        <item quantity="other">%d rows deleted</item>
+    </plurals>
 </resources>

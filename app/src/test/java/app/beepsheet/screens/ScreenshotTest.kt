@@ -12,6 +12,9 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.longClick
 
 import androidx.compose.ui.geometry.Offset
 import android.graphics.Bitmap
@@ -221,6 +224,18 @@ class ScreenshotTest {
         compose.onAllNodes(hasSetTextAction())[0].performTextInput(s.query)
         settle()
         compose.onRoot().captureRoboImage("$dir/search.png")
+        // Selection: hold one row, tap another; then delete with the trash button.
+        compose.onNodeWithContentDescription(app.getString(R.string.search_close)).performClick()
+        settle()
+        compose.onAllNodesWithTag("row")[1].performTouchInput { longClick() }
+        compose.onAllNodesWithTag("row")[3].performClick()
+        settle()
+        compose.onRoot().captureRoboImage("$dir/selection.png")
+        compose.onNodeWithContentDescription(app.getString(R.string.delete)).performClick()
+        settle()
+        compose.onRoot().captureRoboImage("$dir/deleted_undo.png")
+        compose.onNodeWithText(app.getString(R.string.undo)).performClick()
+        settle()
         screen = "chooser"
         settle()
         compose.onRoot().captureRoboImage("$dir/chooser.png")

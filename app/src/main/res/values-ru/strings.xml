@@ -96,7 +96,7 @@
     <string name="formats_2d">2D-коды</string>
     <string name="formats_1d">Штрихкоды (1D)</string>
     <string name="about_offline">Работает без интернета. Без рекламы и трекинга, разрешения INTERNET нет.</string>
-    <string name="table_hint">Тап по строке — изменить, удержание — удалить</string>
+    <string name="table_hint">Тап по строке — изменить, удержание — выделить</string>
     <string name="scan_step">%1$d из %2$d</string>
     <plurals name="columns_count">
         <item quantity="one">%d колонка</item>
@@ -162,4 +162,18 @@
     <string name="choose_code_hint">Нажмите нужный для «%1$s»</string>
     <string name="choose_many">Несколько кодов в кадре</string>
     <string name="choose_many_desc">Кадр замирает, нужный код выбирается тапом. Выключено — берётся код ближе к центру.</string>
+    <string name="selection_clear">Снять выделение</string>
+    <string name="select_all">Выделить все</string>
+    <plurals name="rows_selected">
+        <item quantity="one">Выбрана %d</item>
+        <item quantity="few">Выбрано %d</item>
+        <item quantity="many">Выбрано %d</item>
+        <item quantity="other">Выбрано %d</item>
+    </plurals>
+    <plurals name="rows_deleted">
+        <item quantity="one">Удалена %d строка</item>
+        <item quantity="few">Удалено %d строки</item>
+        <item quantity="many">Удалено %d строк</item>
+        <item quantity="other">Удалено %d строки</item>
+    </plurals>
 </resources>

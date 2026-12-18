@@ -84,7 +84,7 @@
     <string name="formats_2d">Codes 2D</string>
     <string name="formats_1d">Codes-barres 1D</string>
     <string name="about_offline">Fonctionne hors ligne. Sans publicité, sans pistage, sans accès à Internet.</string>
-    <string name="table_hint">Appuyez sur une ligne pour la modifier, maintenez pour la supprimer</string>
+    <string name="table_hint">Appuyez sur une ligne pour la modifier, maintenez pour la sélectionner</string>
     <string name="scan_step">%1$d sur %2$d</string>
     <string name="save_to_file_short">Fichier</string>
     <plurals name="rows_count">
@@ -154,4 +154,16 @@
     <string name="choose_code_hint">Touchez celui pour « %1$s »</string>
     <string name="choose_many">Plusieurs codes visibles</string>
     <string name="choose_many_desc">L’image se fige et vous touchez le bon code. Désactivé : le code le plus proche du centre est pris.</string>
+    <string name="selection_clear">Annuler la sélection</string>
+    <string name="select_all">Tout sélectionner</string>
+    <plurals name="rows_selected">
+        <item quantity="one">%d sélectionnée</item>
+        <item quantity="many">%d sélectionnées</item>
+        <item quantity="other">%d sélectionnées</item>
+    </plurals>
+    <plurals name="rows_deleted">
+        <item quantity="one">%d ligne supprimée</item>
+        <item quantity="many">%d lignes supprimées</item>
+        <item quantity="other">%d lignes supprimées</item>
+    </plurals>
 </resources>
