@@ -1,0 +1,2 @@
+* First release on F-Droid: store listing in English and Russian.
+* The release APK is no longer signed with the debug key when no release key is configured.

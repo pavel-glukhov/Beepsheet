@@ -1,0 +1,1 @@
+* Deleted sheets now go to an archive: restore them with all rows, delete them for good or empty the archive. Retention is set in Settings (7, 30 or 90 days, or always).

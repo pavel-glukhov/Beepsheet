@@ -1,0 +1,29 @@
+<p>Beepsheet is a free, offline app that scans QR codes and barcodes into spreadsheets. Build a sheet with the columns you need, fill it in with the camera and export it to CSV or Excel.</p>
+
+<p>No ads, no subscriptions, no analytics and no internet access: the app simply has no INTERNET permission. Your data stays in a local database on the phone.</p>
+
+<p><b>Sheets and columns</b></p>
+<ul>
+<li>Column types: text, number, date, date and time (filled in automatically), Yes/No and list.</li>
+<li>Scannable, unique and pinned fields: one Scan button fills every scannable field in turn, duplicates are caught before the row is saved, and pinned values (for example a location) stay in the form after each save.</li>
+<li>Counting mode for stocktaking: scanning the same code again adds 1 to its quantity.</li>
+<li>The structure of a sheet that already has data can be changed without losing anything.</li>
+<li>Deleted sheets go to an archive and can be restored.</li>
+</ul>
+
+<p><b>Scanner</b></p>
+<ul>
+<li>Powered by zxing-cpp: QR Code, Micro QR, rMQR, Data Matrix, Aztec, PDF417, EAN-8/13, UPC-A/E, Code 128, Code 39, Code 93, ITF and Codabar.</li>
+<li>Several codes in view? The frame freezes and you tap the right one. The app never guesses.</li>
+<li>Torch, zoom, tap to focus, sound and vibration on a successful read.</li>
+<li>Scan from a photo in the gallery, or take a high-resolution photo to find small dense codes.</li>
+</ul>
+
+<p><b>Table and export</b></p>
+<ul>
+<li>Sorting, search across all or one column, multi-select with undo. Built for sheets of up to 50,000 rows.</li>
+<li>Export to CSV (UTF-8, Excel-friendly, leading zeros kept) or XLSX with real numbers and dates.</li>
+<li>Auto-export to any folder, for example one synced by Nextcloud or Syncthing.</li>
+</ul>
+
+<p>Available in English, Russian, French, Spanish and Kazakh. Light and dark theme.</p>

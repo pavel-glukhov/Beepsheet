@@ -1,0 +1,1 @@
+Scan QR codes and barcodes into spreadsheets, export to CSV or Excel. Offline
