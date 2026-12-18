@@ -295,6 +295,7 @@ private fun CameraScanner(
     }
     val analysisExecutor = remember { Executors.newSingleThreadExecutor() }
     val reader = remember { BarcodeReader() }
+    val settler = remember { CodeSettler() }
     var camera by remember { mutableStateOf<Camera?>(null) }
     var torchOn by remember { mutableStateOf(false) }
     var zoom by remember { mutableFloatStateOf(0f) }
@@ -336,6 +337,7 @@ private fun CameraScanner(
                     val codes = FoundCode.distinct(results)
                     if (codes.isEmpty()) return@setAnalyzer
                     if (codes.size > 1 && groupMode.get()) {
+                        settler.reset()
                         val group = codes.map { it.text }.toSet()
                         val (blockedSet, until) = groupBlocked.get()
                         val fresh = !(blockedSet == group && SystemClock.elapsedRealtime() < until)
@@ -359,7 +361,13 @@ private fun CameraScanner(
                         }
                         return@setAnalyzer
                     }
-                    // One code, or the chooser is off: take the one nearest the centre of the aim frame.
+                    if (codes.size == 1 && groupMode.get()) {
+                        // A lone code waits a moment: its neighbours may not be readable yet.
+                        val text = settler.single(codes[0].text, SystemClock.elapsedRealtime()) ?: return@setAnalyzer
+                        mainExecutor.execute { currentOnSingle(text) }
+                        return@setAnalyzer
+                    }
+                    // The chooser is off: take the code nearest the centre of the aim frame.
                     val w = if (image.imageInfo.rotationDegrees % 180 == 0) image.width else image.height
                     val h = if (image.imageInfo.rotationDegrees % 180 == 0) image.height else image.width
                     val best = codes.minBy { hypot(it.center.x - w / 2.0, it.center.y - h / 2.0) }
