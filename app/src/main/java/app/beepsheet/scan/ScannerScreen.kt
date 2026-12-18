@@ -138,6 +138,7 @@ fun ScannerScreen(
     status: String? = null,
     repeatBlockMs: Long = SAME_CODE_BLOCK_MS,
     chooseAmongMany: Boolean = true,
+    highResolution: Boolean = false,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -245,7 +246,7 @@ fun ScannerScreen(
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         if (hasPermission) {
             CameraScanner(
-                prompt, step, total, formats, onClose, status, shownValue, openGallery,
+                prompt, step, total, formats, onClose, status, shownValue, openGallery, highResolution,
                 onSingle = { deliver(it) },
                 onGroup = { offerGroup(it) },
                 onRefined = { better, group, done -> refineGroup(better, group, done) },
@@ -303,6 +304,7 @@ private fun CameraScanner(
     status: String?,
     shownValue: String?,
     onGallery: () -> Unit,
+    highResolution: Boolean,
     onSingle: (String) -> Unit,
     onGroup: (CodeChoice) -> Unit,
     onRefined: (better: CodeChoice?, group: Long, done: Boolean) -> Unit,
@@ -338,7 +340,7 @@ private fun CameraScanner(
         analysisExecutor.execute { reader.options = readerOptions(formats) }
     }
 
-    DisposableEffect(lifecycleOwner) {
+    DisposableEffect(lifecycleOwner, highResolution) {
         val mainExecutor = ContextCompat.getMainExecutor(context)
         val providerFuture = ProcessCameraProvider.getInstance(context)
         var provider: ProcessCameraProvider? = null
@@ -371,7 +373,7 @@ private fun CameraScanner(
                     ResolutionSelector.Builder()
                         .setResolutionStrategy(
                             // 4:3 like the sensor: small labels need every pixel across the view.
-                            ResolutionStrategy(Size(1920, 1440), ResolutionStrategy.FALLBACK_RULE_CLOSEST_LOWER_THEN_HIGHER)
+                            ResolutionStrategy(if (highResolution) Size(1920, 1440) else Size(1280, 960), ResolutionStrategy.FALLBACK_RULE_CLOSEST_LOWER_THEN_HIGHER)
                         )
                         .setAspectRatioStrategy(androidx.camera.core.resolutionselector.AspectRatioStrategy.RATIO_4_3_FALLBACK_AUTO_STRATEGY)
                         .build()

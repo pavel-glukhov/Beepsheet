@@ -171,4 +171,6 @@
     </plurals>
     <string name="choose_code_searching">Looking for more codes…</string>
     <string name="scan_photo">Photo and find</string>
+    <string name="high_resolution">Higher camera resolution</string>
+    <string name="high_resolution_desc">For small, dense codes such as serial numbers on boxes. Recognition may get slower on weak phones.</string>
 </resources>

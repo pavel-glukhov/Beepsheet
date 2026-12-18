@@ -178,4 +178,6 @@
     </plurals>
     <string name="choose_code_searching">Ищу ещё коды…</string>
     <string name="scan_photo">Снять и найти</string>
+    <string name="high_resolution">Повышенное разрешение камеры</string>
+    <string name="high_resolution_desc">Для мелких и плотных кодов, например S/N на коробках. На слабых телефонах распознавание может замедлиться.</string>
 </resources>

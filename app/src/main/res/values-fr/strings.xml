@@ -168,4 +168,6 @@
     </plurals>
     <string name="choose_code_searching">Recherche d’autres codes…</string>
     <string name="scan_photo">Photo et recherche</string>
+    <string name="high_resolution">Résolution caméra élevée</string>
+    <string name="high_resolution_desc">Pour les petits codes denses, comme les numéros de série sur les boîtes. La lecture peut ralentir sur les téléphones modestes.</string>
 </resources>

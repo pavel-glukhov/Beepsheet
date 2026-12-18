@@ -18,6 +18,8 @@ data class SettingsState(
     val autoExportFormat: AutoExportFormat = AutoExportFormat.XLSX,
     /** Several codes in view: let the user tap one (true) or take the one nearest the centre. */
     val chooseAmongMany: Boolean = true,
+    /** Live camera stream at 1920x1440 instead of 1280x960: small dense codes, slower on weak phones. */
+    val highResolution: Boolean = false,
 ) {
     val autoExportReady get() = autoExport && autoExportFolder != null
 }
@@ -41,6 +43,7 @@ class AppSettings(context: Context) {
             .putString("autoExportFolder", next.autoExportFolder)
             .putString("autoExportFormat", next.autoExportFormat.name)
             .putBoolean("chooseAmongMany", next.chooseAmongMany)
+            .putBoolean("highResolution", next.highResolution)
             .apply()
         _state.value = next
     }
@@ -56,5 +59,6 @@ class AppSettings(context: Context) {
         autoExportFormat = runCatching { AutoExportFormat.valueOf(prefs.getString("autoExportFormat", null)!!) }
             .getOrDefault(AutoExportFormat.XLSX),
         chooseAmongMany = prefs.getBoolean("chooseAmongMany", true),
+        highResolution = prefs.getBoolean("highResolution", false),
     )
 }

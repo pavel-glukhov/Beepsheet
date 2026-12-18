@@ -257,6 +257,7 @@ fun DataEntryScreen(sheetId: Long, onBack: () -> Unit, onEditStructure: () -> Un
                 } ?: stringResource(R.string.count_badge) else null,
                 repeatBlockMs = if (state.countActive) 1000L else 2000L,
                 chooseAmongMany = settings.chooseAmongMany,
+                highResolution = settings.highResolution,
             )
         }
 

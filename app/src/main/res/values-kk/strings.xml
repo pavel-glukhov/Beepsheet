@@ -164,4 +164,6 @@
     </plurals>
     <string name="choose_code_searching">Басқа кодтар ізделуде…</string>
     <string name="scan_photo">Түсіріп табу</string>
+    <string name="high_resolution">Камераның жоғары ажыратымдылығы</string>
+    <string name="high_resolution_desc">Ұсақ әрі тығыз кодтар үшін, мысалы қораптағы S/N. Әлсіз телефондарда тану баяулауы мүмкін.</string>
 </resources>

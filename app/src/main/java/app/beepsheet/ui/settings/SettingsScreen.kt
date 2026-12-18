@@ -143,6 +143,10 @@ fun SettingsScreen(onBack: () -> Unit) {
                 SwitchRow(stringResource(R.string.choose_many), stringResource(R.string.choose_many_desc), s.chooseAmongMany) { v ->
                     settings.update { it.copy(chooseAmongMany = v) }
                 }
+                RowDivider()
+                SwitchRow(stringResource(R.string.high_resolution), stringResource(R.string.high_resolution_desc), s.highResolution) { v ->
+                    settings.update { it.copy(highResolution = v) }
+                }
             }
 
             Spacer(Modifier.height(18.dp))
